@@ -11,6 +11,8 @@ Changes of the command line tool in each version. Versions of the GUI are in
 - fix: with max angle over 20 (`-a`) heavily skewed pages could be detected as skewed by exactly ±45 degrees (bias of the pixel grid); such pages are now detected correctly or reported as not reliable. Max angles up to 20 give the same results as before
 - fix: the tested angles did not include the max angle itself on the positive side (`-a 10` tested -10 to 9.9); now both ends are tested and pages skewed just beyond the range are reported the same way on both sides
 - fix: a page with nothing to detect from (outcome `noContent`) reported a meaningless angle made from a few single pixels and `-g f` rotated it by that; the angle is 0 now
+- fix #88: `nan` and `inf` as values of `-a`, `-d`, `-l`, `-r` and `-m` crashed the tool with "Invalid floating point operation"; they are refused as invalid parameters now
+- `-r` and `-m` take numbers from 0 to 1000000, negative values are refused (they made no sense: positions are measured from the top left corner and margins are widths)
 - fix #85: PSD support is back
 - new ways to install: Homebrew tap for macOS (#40), Scoop bucket for Windows, Docker image `ghcr.io/galfar/deskew` for Linux amd64 and arm64 (see Downloads in the Readme)
 

@@ -12,11 +12,13 @@ type
   TTestUtils = class(TDeskewTestCase)
   published
     procedure TestIsRectNull;
-    procedure TestIsFloatRectNull;
+    procedure TestSizeRectIsNull;
+    procedure TestSizeRectTryParse;
+    procedure TestTryStrToFiniteFloat;
     procedure TestRectToStr;
-    procedure TestCalcRectInPixels;
-    procedure TestCalcRectInPixelsPhysicalUnits;
-    procedure TestCalcRectInPixelsWithoutDpi;
+    procedure TestSizeRectToPixels;
+    procedure TestSizeRectToPixelsPhysicalUnits;
+    procedure TestSizeRectToPixelsWithoutDpi;
     procedure TestPathDelimiterAndDirectory;
     procedure TestEndsWithPathDelimiterPerPlatform;
     procedure TestImagingLibraries;
@@ -52,15 +54,62 @@ begin
   AssertFalse('empty but not null', IsRectNull(Rect(10, 10, 10, 10)));
 end;
 
-procedure TTestUtils.TestIsFloatRectNull;
+procedure TTestUtils.TestSizeRectIsNull;
 begin
-  AssertTrue('NullFloatRect', IsFloatRectNull(NullFloatRect));
-  AssertTrue('all zero', IsFloatRectNull(FloatRect(0, 0, 0, 0)));
-  AssertFalse('left', IsFloatRectNull(FloatRect(0.5, 0, 0, 0)));
-  AssertFalse('top', IsFloatRectNull(FloatRect(0, 0.5, 0, 0)));
-  AssertFalse('right', IsFloatRectNull(FloatRect(0, 0, 0.5, 0)));
-  AssertFalse('bottom', IsFloatRectNull(FloatRect(0, 0, 0, 0.001)));
-  AssertFalse('negative', IsFloatRectNull(FloatRect(0, 0, 0, -1)));
+  AssertTrue('all zero', TSizeRect.Make(0, 0, 0, 0).IsNull);
+  AssertFalse('left', TSizeRect.Make(0.5, 0, 0, 0).IsNull);
+  AssertFalse('top', TSizeRect.Make(0, 0.5, 0, 0).IsNull);
+  AssertFalse('right', TSizeRect.Make(0, 0, 0.5, 0).IsNull);
+  AssertFalse('bottom', TSizeRect.Make(0, 0, 0, 0.001).IsNull);
+  AssertFalse('negative', TSizeRect.Make(0, 0, 0, -1).IsNull);
+end;
+
+procedure TTestUtils.TestSizeRectTryParse;
+var
+  R: TSizeRect;
+begin
+  AssertTrue('one value', TSizeRect.TryParse(['15.5'], R));
+  AssertEquals('one value: all sides', TSizeRect.Make(15.5, 15.5, 15.5, 15.5), R);
+  AssertTrue('two values', TSizeRect.TryParse(['10', '20'], R));
+  AssertEquals('two values: horizontal, vertical', TSizeRect.Make(10, 20, 10, 20), R);
+  AssertTrue('four values', TSizeRect.TryParse(['1', '2', '3', '4'], R));
+  AssertEquals('four values', TSizeRect.Make(1, 2, 3, 4), R);
+  AssertTrue('zero', TSizeRect.TryParse(['0'], R));
+  AssertTrue('zero is null', R.IsNull);
+  AssertTrue('largest', TSizeRect.TryParse([IntToStr(MaxSizeRectValue)], R));
+  AssertEquals('largest value', TSizeRect.Make(MaxSizeRectValue, MaxSizeRectValue, MaxSizeRectValue, MaxSizeRectValue), R);
+  // Decimal point whatever the locale is
+  AssertTrue('decimal point', TSizeRect.TryParse(['0.25', '1e2'], R));
+  AssertEquals('decimal point values', TSizeRect.Make(0.25, 100, 0.25, 100), R);
+
+  AssertFalse('no values', TSizeRect.TryParse([], R));
+  AssertFalse('three values', TSizeRect.TryParse(['1', '2', '3'], R));
+  AssertFalse('five values', TSizeRect.TryParse(['1', '2', '3', '4', '5'], R));
+  AssertFalse('not a number', TSizeRect.TryParse(['1', 'px'], R));
+  AssertFalse('empty', TSizeRect.TryParse([''], R));
+  AssertFalse('decimal comma', TSizeRect.TryParse(['1,5'], R));
+  AssertFalse('negative', TSizeRect.TryParse(['1', '-0.5'], R));
+  AssertFalse('too large', TSizeRect.TryParse(['1', '2', '3', '1000000.5'], R));
+  AssertFalse('huge', TSizeRect.TryParse(['1e300'], R));
+  AssertFalse('nan', TSizeRect.TryParse(['nan', '1'], R));
+  AssertFalse('inf', TSizeRect.TryParse(['inf'], R));
+  AssertTrue('failed parse leaves null rect', R.IsNull);
+end;
+
+procedure TTestUtils.TestTryStrToFiniteFloat;
+var
+  V: Double;
+  FS: TFormatSettings;
+begin
+  FS := GetFormatSettingsForFloats;
+  AssertTrue('number', TryStrToFiniteFloat('-2.5', V, FS));
+  AssertEquals('number value', -2.5, V);
+  AssertTrue('exponent', TryStrToFiniteFloat('1e300', V, FS));
+  AssertFalse('nan', TryStrToFiniteFloat('nan', V, FS));
+  AssertFalse('NaN', TryStrToFiniteFloat('NaN', V, FS));
+  AssertFalse('inf', TryStrToFiniteFloat('inf', V, FS));
+  AssertFalse('-inf', TryStrToFiniteFloat('-inf', V, FS));
+  AssertFalse('not a number', TryStrToFiniteFloat('abc', V, FS));
 end;
 
 procedure TTestUtils.TestRectToStr;
@@ -71,7 +120,7 @@ begin
   AssertEquals('large', '[0,0,48000,44800]', RectToStr(Rect(0, 0, 48000, 44800)));
 end;
 
-procedure TTestUtils.TestCalcRectInPixels;
+procedure TTestUtils.TestSizeRectToPixels;
 var
   Bounds: TRect;
   Metadata: TMetadata;
@@ -81,24 +130,24 @@ begin
   try
     // Pixels are taken as they are, rounded
     AssertEquals('px', Rect(10, 20, 490, 980),
-      CalcRectInPixels(FloatRect(10, 20, 490, 980), suPixels, Bounds, Metadata));
+      TSizeRect.Make(10, 20, 490, 980).ToPixels(suPixels, Bounds, Metadata));
     // Round() takes halves to the even number: 489.5 -> 490
     AssertEquals('px rounded', Rect(10, 21, 490, 980),
-      CalcRectInPixels(FloatRect(10.4, 20.6, 489.5, 980.2), suPixels, Bounds, Metadata));
+      TSizeRect.Make(10.4, 20.6, 489.5, 980.2).ToPixels(suPixels, Bounds, Metadata));
 
     // Percents of the width for horizontal values, of the height for vertical ones
     AssertEquals('%', Rect(50, 200, 450, 800),
-      CalcRectInPixels(FloatRect(10, 20, 90, 80), suPercent, Bounds, Metadata));
+      TSizeRect.Make(10, 20, 90, 80).ToPixels(suPercent, Bounds, Metadata));
     AssertEquals('% whole', Bounds,
-      CalcRectInPixels(FloatRect(0, 0, 100, 100), suPercent, Bounds, Metadata));
+      TSizeRect.Make(0, 0, 100, 100).ToPixels(suPercent, Bounds, Metadata));
     AssertEquals('% fractions', Rect(3, 6, 497, 994),
-      CalcRectInPixels(FloatRect(0.6, 0.6, 99.4, 99.4), suPercent, Bounds, Metadata));
+      TSizeRect.Make(0.6, 0.6, 99.4, 99.4).ToPixels(suPercent, Bounds, Metadata));
   finally
     Metadata.Free;
   end;
 end;
 
-procedure TTestUtils.TestCalcRectInPixelsPhysicalUnits;
+procedure TTestUtils.TestSizeRectToPixelsPhysicalUnits;
 var
   Bounds: TRect;
   Metadata: TMetadata;
@@ -109,28 +158,28 @@ begin
     // 254 DPI: 1 in = 254 px, 1 cm = 100 px, 1 mm = 10 px
     Metadata.SetPhysicalPixelSize(ruDpi, 254, 254);
     AssertEquals('mm', Rect(100, 200, 2400, 3400),
-      CalcRectInPixels(FloatRect(10, 20, 240, 340), suMm, Bounds, Metadata));
+      TSizeRect.Make(10, 20, 240, 340).ToPixels(suMm, Bounds, Metadata));
     AssertEquals('cm', Rect(100, 250, 2400, 3400),
-      CalcRectInPixels(FloatRect(1, 2.5, 24, 34), suCm, Bounds, Metadata));
+      TSizeRect.Make(1, 2.5, 24, 34).ToPixels(suCm, Bounds, Metadata));
     AssertEquals('in', Rect(254, 127, 2286, 3302),
-      CalcRectInPixels(FloatRect(1, 0.5, 9, 13), suInch, Bounds, Metadata));
+      TSizeRect.Make(1, 0.5, 9, 13).ToPixels(suInch, Bounds, Metadata));
 
     // Different horizontal and vertical resolution
     Metadata.SetPhysicalPixelSize(ruDpi, 254, 127);
     AssertEquals('cm, X and Y DPI differ', Rect(100, 50, 200, 100),
-      CalcRectInPixels(FloatRect(1, 1, 2, 2), suCm, Bounds, Metadata));
+      TSizeRect.Make(1, 1, 2, 2).ToPixels(suCm, Bounds, Metadata));
     AssertEquals('in, X and Y DPI differ', Rect(254, 127, 508, 254),
-      CalcRectInPixels(FloatRect(1, 1, 2, 2), suInch, Bounds, Metadata));
+      TSizeRect.Make(1, 1, 2, 2).ToPixels(suInch, Bounds, Metadata));
 
     // Pixels and percents do not care about DPI
     AssertEquals('px with DPI', Rect(1, 2, 3, 4),
-      CalcRectInPixels(FloatRect(1, 2, 3, 4), suPixels, Bounds, Metadata));
+      TSizeRect.Make(1, 2, 3, 4).ToPixels(suPixels, Bounds, Metadata));
   finally
     Metadata.Free;
   end;
 end;
 
-procedure TTestUtils.TestCalcRectInPixelsWithoutDpi;
+procedure TTestUtils.TestSizeRectToPixelsWithoutDpi;
 var
   Bounds: TRect;
   Metadata: TMetadata;
@@ -139,14 +188,14 @@ begin
   Metadata := TMetadata.Create;
   try
     // Physical units need the resolution, null rect tells it is not known
-    AssertTrue('mm', IsRectNull(CalcRectInPixels(FloatRect(10, 10, 20, 20), suMm, Bounds, Metadata)));
-    AssertTrue('cm', IsRectNull(CalcRectInPixels(FloatRect(1, 1, 2, 2), suCm, Bounds, Metadata)));
-    AssertTrue('in', IsRectNull(CalcRectInPixels(FloatRect(1, 1, 2, 2), suInch, Bounds, Metadata)));
+    AssertTrue('mm', IsRectNull(TSizeRect.Make(10, 10, 20, 20).ToPixels(suMm, Bounds, Metadata)));
+    AssertTrue('cm', IsRectNull(TSizeRect.Make(1, 1, 2, 2).ToPixels(suCm, Bounds, Metadata)));
+    AssertTrue('in', IsRectNull(TSizeRect.Make(1, 1, 2, 2).ToPixels(suInch, Bounds, Metadata)));
     // These work without it
     AssertEquals('px', Rect(10, 10, 20, 20),
-      CalcRectInPixels(FloatRect(10, 10, 20, 20), suPixels, Bounds, Metadata));
+      TSizeRect.Make(10, 10, 20, 20).ToPixels(suPixels, Bounds, Metadata));
     AssertEquals('%', Rect(50, 100, 100, 200),
-      CalcRectInPixels(FloatRect(10, 10, 20, 20), suPercent, Bounds, Metadata));
+      TSizeRect.Make(10, 10, 20, 20).ToPixels(suPercent, Bounds, Metadata));
   finally
     Metadata.Free;
   end;

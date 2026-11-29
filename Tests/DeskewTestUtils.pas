@@ -42,7 +42,7 @@ type
 {$ENDIF}
 
     procedure AssertEquals(const AMessage: string; const Expected, Actual: Double); overload;
-    procedure AssertEquals(const AMessage: string; const Expected, Actual: TFloatRect); overload;
+    procedure AssertEquals(const AMessage: string; const Expected, Actual: TSizeRect); overload;
     procedure AssertEquals(const AMessage: string; const Expected, Actual: TRect); overload;
     procedure AssertEquals(const AMessage: string; const Expected, Actual: TColor24Rec); overload;
     procedure AssertEquals(const AMessage: string; const Expected, Actual: TColor32Rec); overload;
@@ -146,11 +146,11 @@ begin
 {$ENDIF}
 end;
 
-procedure TDeskewTestCase.AssertEquals(const AMessage: string; const Expected, Actual: TFloatRect);
+procedure TDeskewTestCase.AssertEquals(const AMessage: string; const Expected, Actual: TSizeRect);
 const
   SCompare = '"%s" expected: <%g,%g,%g,%g> but was: <%g,%g,%g,%g>';
 
-  function AreFloatRectsEqual(const R1, R2: TFloatRect): Boolean;
+  function AreSizeRectsEqual(const R1, R2: TSizeRect): Boolean;
   begin
     Result := SameValue(R1.Left, R2.Left, Epsilon) and
               SameValue(R1.Top, R2.Top, Epsilon) and
@@ -163,7 +163,7 @@ begin
     Format(SCompare, [AMessage,
       Expected.Left, Expected.Top, Expected.Right, Expected.Bottom,
       Actual.Left, Actual.Top, Actual.Right, Actual.Bottom]),
-    AreFloatRectsEqual(Expected, Actual) {$IFDEF FPC}, CallerAddr{$ENDIF});
+    AreSizeRectsEqual(Expected, Actual) {$IFDEF FPC}, CallerAddr{$ENDIF});
 end;
 
 procedure TDeskewTestCase.AssertEquals(const AMessage: string; const Expected, Actual: TRect);

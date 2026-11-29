@@ -188,6 +188,7 @@ confuses the detection: pictures, borders, punch holes, edges of a book. The who
 - Units: `px` pixels (default), `%` of the image width and height, `mm`, `cm`, `in`.
   The last three need to know the resolution of the image, see [`-p`](#-p-print-resolution).
   If the file has no resolution and `-p` is not given, Deskew stops with an error.
+- Numbers are from 0 to 1000000, with a decimal point if needed (`10.5`).
 - `auto` finds the content area of each image automatically: dark areas touching the edges of the image
   (scanner bed around the page, shadows) and stray dots are left out and the detection is limited
   to the area where the rest is. It works well for pages with white margins and for a page lying
@@ -208,7 +209,7 @@ Another way to limit the detection: parts along the edges of the page that are l
 -m left,top,right,bottom[,unit]
 ```
 
-Units are the same as for [`-r`](#-r-content-rectangle).
+Units and the range of the numbers are the same as for [`-r`](#-r-content-rectangle).
 
 Examples: `-m 100` (100 pixels on each side), `-m 5,%`, `-m 15,10,%` (15 % left and right, 10 % top and bottom),
 `-m 20,10,10,15,mm`.

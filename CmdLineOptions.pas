@@ -63,8 +63,8 @@ type
     FBackgroundColor: TColor32;
     FThresholdingMethod: TThresholdingMethod;
     FThresholdLevel: Integer;
-    FContentRect: TFloatRect;
-    FContentMargins: TFloatRect;
+    FContentRect: TSizeRect;
+    FContentMargins: TSizeRect;
     FContentSizeUnit: TSizeUnit;
     FAutoContentRect: Boolean;
     FForcedOutputFormat: TImageFormat;
@@ -146,10 +146,10 @@ type
 
     // Rect where to do the skew detection on the page image.
     // Alternatively, you can use ContentMargins to define the content rectangle.
-    property ContentRect: TFloatRect read FContentRect;
+    property ContentRect: TSizeRect read FContentRect;
     // Margins of the page image to ignore when doing skew detection.
     // This is alternative way to define content rectangle.
-    property ContentMargins: TFloatRect read FContentMargins;
+    property ContentMargins: TSizeRect read FContentMargins;
     // Unit of size of content or margin regions (ContentRect and ContentMargins)
     property ContentSizeUnit: TSizeUnit read FContentSizeUnit;
     // Content rectangle is not given by the user but it is found automatically
@@ -234,7 +234,6 @@ begin
     Result := DirPath;
 end;
 
-
 { TCmdLineOptions }
 
 constructor TCmdLineOptions.Create;
@@ -262,8 +261,8 @@ begin
   FBackgroundColor := $FF000000;
   FThresholdingMethod := tmOtsu;
   FThresholdLevel := DefaultThreshold;
-  FContentRect := NullFloatRect;    // whole page
-  FContentMargins := NullFloatRect; // whole page
+  FContentRect := TSizeRect.Make(0, 0, 0, 0);    // whole page
+  FContentMargins := TSizeRect.Make(0, 0, 0, 0); // whole page
   FContentSizeUnit := suPixels;
   FAutoContentRect := False;
   FForcedOutputFormat := ifUnknown;
@@ -292,29 +291,6 @@ var
   Val64: Int64;
   I, J, ValLength: Integer;
   ArgsOk: Boolean;
-
-  function TryParseSizeRect(const StrArray: array of string; out SizeRect: TFloatRect): Boolean;
-  var
-    I, Len: Integer;
-    SingleArray: array of Single;
-  begin
-    Result := True;
-    Len := Length(StrArray);
-    Assert(Len <= 4);
-    SetLength(SingleArray, Len);
-
-    for I := 0 to Len - 1 do
-      if not TryStrToFloat(StrArray[I], SingleArray[I], FloatFmtSettings) then
-        Exit(False);
-
-    case Len of
-      1: SizeRect := FloatRect(SingleArray[0], SingleArray[0], SingleArray[0], SingleArray[0]);
-      2: SizeRect := FloatRect(SingleArray[0], SingleArray[1], SingleArray[0], SingleArray[1]);
-      4: SizeRect := FloatRect(SingleArray[0], SingleArray[1], SingleArray[2], SingleArray[3]);
-    else
-      Exit(False);
-    end;
-  end;
 
   // Checks that the value consists only of the known flag letters
   function CheckFlags(const AllowedFlags, FlagKind: string): Boolean;
@@ -353,21 +329,21 @@ begin
   end
   else if Param = '-a' then
   begin
-    if not TryStrToFloat(Value, FMaxAngle, FFormatSettings) or
+    if not TryStrToFiniteFloat(Value, FMaxAngle, FFormatSettings) or
        (FMaxAngle <= 0) or (FMaxAngle > MaxAllowedAngle) then
       FErrorMessage := Format('Invalid value for max angle parameter (number of degrees ' +
         'greater than 0, up to %d): %s', [MaxAllowedAngle, Value]);
   end
   else if Param = '-d' then
   begin
-    if not TryStrToFloat(Value, FAngleStep, FFormatSettings) or
+    if not TryStrToFiniteFloat(Value, FAngleStep, FFormatSettings) or
        not InRange(FAngleStep, 0.01, 5) then
       FErrorMessage := 'Invalid value for angle step parameter (number of degrees ' +
         'in range 0.01 to 5): ' + Value;
   end
   else if Param = '-l' then
   begin
-    if not TryStrToFloat(Value, FSkipAngle, FFormatSettings) or
+    if not TryStrToFiniteFloat(Value, FSkipAngle, FFormatSettings) or
        (FSkipAngle < 0) or (FSkipAngle > MaxAllowedAngle) then
       FErrorMessage := Format('Invalid value for skip angle parameter (number of degrees ' +
         'in range 0 to %d): %s', [MaxAllowedAngle, Value]);
@@ -452,7 +428,7 @@ begin
   end
   else if Param = '-r' then
   begin
-    if not IsFloatRectNull(FContentMargins) then
+    if not FContentMargins.IsNull then
     begin
       FErrorMessage := 'Cannot accept content rectangle when content margins are already defined';
       Exit(False);
@@ -462,7 +438,7 @@ begin
     begin
       // Content rectangle will be detected for each image
       FAutoContentRect := True;
-      FContentRect := NullFloatRect;
+      FContentRect := TSizeRect.Make(0, 0, 0, 0);
       Exit(True);
     end;
 
@@ -471,7 +447,7 @@ begin
     ValLength := Length(StrArray);
 
     // Allow also unit-less entry for backward compatibility
-    ArgsOk := (ValLength in [4, 5]) and TryParseSizeRect(Copy(StrArray, 0, 4), FContentRect);
+    ArgsOk := (ValLength in [4, 5]) and TSizeRect.TryParse(Copy(StrArray, 0, 4), FContentRect);
 
     if ArgsOk and (ValLength = 5) then
       ArgsOk := TryParseSizeUnit(StrArray[4], FContentSizeUnit);
@@ -481,7 +457,7 @@ begin
   end
   else if Param = '-m' then
   begin
-    if FAutoContentRect or not IsFloatRectNull(FContentRect) then
+    if FAutoContentRect or not FContentRect.IsNull then
     begin
       FErrorMessage := 'Cannot accept content margins when content rectangle is already defined';
       Exit(False);
@@ -503,21 +479,21 @@ begin
       1, 4:
         begin
           // Just margin values without unit
-          ArgsOk := TryParseSizeRect(StrArray, FContentMargins);
+          ArgsOk := TSizeRect.TryParse(StrArray, FContentMargins);
         end;
       3, 5:
         begin
           // Margin values and unit
           ArgsOk := TryParseSizeUnit(StrArray[ValLength - 1], FContentSizeUnit) and
-                    TryParseSizeRect(Copy(StrArray, 0, ValLength - 1), FContentMargins);
+                    TSizeRect.TryParse(Copy(StrArray, 0, ValLength - 1), FContentMargins);
         end;
       2:
         begin
           // More complicated case: either one value + unit, or two value without unit
           if TryParseSizeUnit(StrArray[1], FContentSizeUnit) then
-            ArgsOk := TryParseSizeRect(Copy(StrArray, 0, 1), FContentMargins)
+            ArgsOk := TSizeRect.TryParse(Copy(StrArray, 0, 1), FContentMargins)
           else
-            ArgsOk := TryParseSizeRect(StrArray, FContentMargins);
+            ArgsOk := TSizeRect.TryParse(StrArray, FContentMargins);
         end;
       else
         Assert(False);
@@ -736,17 +712,16 @@ begin
   // 3. page margins (content inside) are defined
   // 2. content rect on page is defined
 
-  if IsFloatRectNull(ContentRect) and IsFloatRectNull(ContentMargins) then
+  if ContentRect.IsNull and ContentMargins.IsNull then
   begin
     FinalRect := ImageBounds;
     Exit(True);
   end;
 
-  if not IsFloatRectNull(ContentMargins) then
+  if not ContentMargins.IsNull then
   begin
     // Margings to pixels
-    MarginsInPx := CalcRectInPixels(ContentMargins, ContentSizeUnit,
-                                    ImageBounds, Metadata);
+    MarginsInPx := ContentMargins.ToPixels(ContentSizeUnit, ImageBounds, Metadata);
 
     if IsRectNull(MarginsInPx) then
       Exit(False);
@@ -757,10 +732,9 @@ begin
                       ImageBounds.Right - MarginsInPx.Right,
                       ImageBounds.Bottom - MarginsInPx.Bottom);
   end
-  else if not IsFloatRectNull(ContentRect) then
+  else if not ContentRect.IsNull then
   begin
-    FinalRect := CalcRectInPixels(ContentRect, ContentSizeUnit,
-                                  ImageBounds, Metadata);
+    FinalRect := ContentRect.ToPixels(ContentSizeUnit, ImageBounds, Metadata);
   end;
 
   if IsRectEmpty(FinalRect) or not IntersectRect(FinalRect, FinalRect, ImageBounds) then
@@ -816,7 +790,7 @@ var
   I: Integer;
   CompJpegStr, CompTiffStr, FilterStr, CmdParams: string;
 
-  function RectToStr(const R: TFloatRect): string;
+  function RectToStr(const R: TSizeRect): string;
   begin
     Result := Format('%n,%n,%n,%n %s', [R.Left, R.Top, R.Right, R.Bottom,
       SizeUnitTokens[ContentSizeUnit]], FloatFmtSettings);
@@ -883,17 +857,17 @@ begin
   // Content area as given by the user, in the units given by the user
   if AutoContentRect then
     Json.AddString('contentArea', 'auto')
-  else if not IsFloatRectNull(ContentMargins) then
+  else if not ContentMargins.IsNull then
     Json.AddString('contentArea', 'margins')
-  else if not IsFloatRectNull(ContentRect) then
+  else if not ContentRect.IsNull then
     Json.AddString('contentArea', 'rect')
   else
     Json.AddString('contentArea', 'page');
 
-  if not IsFloatRectNull(ContentMargins) then
+  if not ContentMargins.IsNull then
     Json.AddFloatRect('contentAreaValues', ContentMargins.Left, ContentMargins.Top,
       ContentMargins.Right, ContentMargins.Bottom)
-  else if not AutoContentRect and not IsFloatRectNull(ContentRect) then
+  else if not AutoContentRect and not ContentRect.IsNull then
     Json.AddFloatRect('contentAreaValues', ContentRect.Left, ContentRect.Top,
       ContentRect.Right, ContentRect.Bottom)
   else

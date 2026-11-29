@@ -120,7 +120,7 @@ const
 implementation
 
 uses
-  ImagingUtility, Utils, TypInfo, LazFileUtils, FileUtil;
+  Math, ImagingUtility, Utils, TypInfo, LazFileUtils, FileUtil;
 
 const
   DefaultBackgroundColor = $FFFFFFFF; // white
@@ -386,7 +386,8 @@ begin
     Result := NumCount in [1, 2, 4];
     if Result then
       for I := 0 to NumCount - 1 do
-        if not TryStrToFloat(Trim(Parts[I]), Value, ImagingUtility.GetFormatSettingsForFloats) or (Value < 0) then
+        if not TryStrToFloat(Trim(Parts[I]), Value, ImagingUtility.GetFormatSettingsForFloats) or
+           IsNan(Value) or IsInfinite(Value) or (Value < 0) then
           Exit(False);
   finally
     Parts.Free;

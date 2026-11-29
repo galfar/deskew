@@ -203,6 +203,10 @@ begin
   Check('1;2', False);
   Check('1,,2', False);
   Check('1,5 mm', False);
+  Check('nan', False);
+  Check('inf', False);
+  Check('10,NaN,mm', False);
+  Check('1,2,3,-inf', False);
 end;
 
 procedure TTestGuiOptions.TestOtherOptions;

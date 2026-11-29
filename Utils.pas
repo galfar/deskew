@@ -8,6 +8,10 @@ uses
   Imaging,
   ImagingUtility;
 
+const
+  NullRect: TRect = (Left: 0; Top: 0; Right: 0; Bottom: 0);
+  {$I BuildTarget.inc}
+
 type
   TSizeUnit = (
     suPixels,
@@ -17,22 +21,34 @@ type
     suInch
   );
 
-const
-  NullRect: TRect = (Left: 0; Top: 0; Right: 0; Bottom: 0);
-  NullFloatRect: TFloatRect = (Left: 0; Top: 0; Right: 0; Bottom: 0);
+  { Four sizes along the edges of the page in the units of TSizeUnit: the content
+    rectangle of -r (positions of its edges from the top left corner of the image)
+    or the margins of -m (widths of the parts left out at each edge). }
+  TSizeRect = record
+    Left, Top, Right, Bottom: Double;
 
-{$I BuildTarget.inc}
+    class function Make(ALeft, ATop, ARight, ABottom: Double): TSizeRect; static;
+    // Parses 1 (all four), 2 (left and right, top and bottom) or 4 (left, top,
+    //  right, bottom) numbers. Each must be a finite number from 0 to MaxSizeRectValue. }
+    class function TryParse(const Values: array of string; out SizeRect: TSizeRect): Boolean; static;
+    // True when all four are zero: nothing was given. Exact zero, do not use
+    // for values that were calculated.
+    function IsNull: Boolean;
+    // Converts to pixels of the image: percents of its width and height, physical
+    //  units with its resolution. Null rect when the unit needs a resolution that
+    //  the metadata does not have. }
+    function ToPixels(SizeUnit: TSizeUnit; const ImageBoundsPx: TRect; Metadata: TMetadata): TRect;
+  end;
 
 // Checks if all rect values are zero
 function IsRectNull(const R: TRect): Boolean;
-// Checks if all rect values are zero. Exact bitwise zero - do not use
-// for rects where values were calculated.
-function IsFloatRectNull(const R: TFloatRect): Boolean;
-
 function RectToStr(const R: TRect): string;
 
-function CalcRectInPixels(const RectInUnits: TFloatRect; SizeUnit: TSizeUnit;
-  const ImageBoundsPx: TRect;  Metadata: TMetadata): TRect;
+{ Like TryStrToFloat but only for finite numbers: TryStrToFloat accepts "nan" and
+  "inf" too, infinity makes no sense for any option and comparing NaN (in a range
+  check) raises EInvalidOp because FPC unmasks the invalid operation exception. }
+function TryStrToFiniteFloat(const S: string; out Value: Double;
+  const FormatSettings: TFormatSettings): Boolean;
 
 { True when the path ends with a path delimiter. Slash counts on Windows too
   (Delphi's IncludeTrailingPathDelimiter does not know it there).}
@@ -110,20 +126,92 @@ uses
   ImagingTiffBackend,
   ImagingLibWebP;
 
-function MakeScaledRect(const R: TFloatRect; WidthFactor, HeightFactor: Double): TRect;
+const
+  // Largest number accepted for a side of TSizeRect (a million pixels or a kilometer in mm)
+  MaxSizeRectValue = 1000000;
+
+{ TSizeRect }
+
+class function TSizeRect.Make(ALeft, ATop, ARight, ABottom: Double): TSizeRect;
 begin
-  Result := Rect(Round(R.Left * WidthFactor),
-                 Round(R.Top * HeightFactor),
-                 Round(R.Right * WidthFactor),
-                 Round(R.Bottom * HeightFactor));
+  Result.Left := ALeft;
+  Result.Top := ATop;
+  Result.Right := ARight;
+  Result.Bottom := ABottom;
+end;
+
+class function TSizeRect.TryParse(const Values: array of string; out SizeRect: TSizeRect): Boolean;
+var
+  I: Integer;
+  Numbers: array[0..3] of Double;
+begin
+  SizeRect := Make(0, 0, 0, 0);
+  if not (Length(Values) in [1, 2, 4]) then
+    Exit(False);
+
+  for I := 0 to High(Values) do
+    if not TryStrToFiniteFloat(Values[I], Numbers[I], GetFormatSettingsForFloats) or
+       (Numbers[I] < 0) or (Numbers[I] > MaxSizeRectValue) then
+      Exit(False);
+
+  case Length(Values) of
+    1: SizeRect := Make(Numbers[0], Numbers[0], Numbers[0], Numbers[0]);
+    2: SizeRect := Make(Numbers[0], Numbers[1], Numbers[0], Numbers[1]);
+    4: SizeRect := Make(Numbers[0], Numbers[1], Numbers[2], Numbers[3]);
+  end;
+  Result := True;
+end;
+
+function TSizeRect.IsNull: Boolean;
+begin
+  Result := (Left = 0) and (Top = 0) and (Right = 0) and (Bottom = 0);
+end;
+
+function TSizeRect.ToPixels(SizeUnit: TSizeUnit; const ImageBoundsPx: TRect; Metadata: TMetadata): TRect;
+
+  function Scaled(WidthFactor, HeightFactor: Double): TRect;
+  begin
+    Result := Rect(Round(Left * WidthFactor),
+                   Round(Top * HeightFactor),
+                   Round(Right * WidthFactor),
+                   Round(Bottom * HeightFactor));
+  end;
+
+var
+  PixXSize, PixYSize: Double;
+begin
+  Assert(not IsRectEmpty(ImageBoundsPx) and not IsNull);
+  Result := NullRect;
+
+  case SizeUnit of
+    suPixels:
+      Result := Scaled(1, 1);
+    suPercent:
+      Result := Scaled(RectWidth(ImageBoundsPx) / 100, RectHeight(ImageBoundsPx) / 100);
+    suMm:
+      begin
+        if not Metadata.GetPhysicalPixelSize(TResolutionUnit.ruDpcm, PixXSize, PixYSize) then
+          Exit;
+        Result := Scaled(PixXSize / 10, PixYSize / 10);
+      end;
+    suCm:
+      begin
+        if not Metadata.GetPhysicalPixelSize(TResolutionUnit.ruDpcm, PixXSize, PixYSize) then
+          Exit;
+        Result := Scaled(PixXSize, PixYSize);
+      end;
+    suInch:
+      begin
+        if not Metadata.GetPhysicalPixelSize(TResolutionUnit.ruDpi, PixXSize, PixYSize) then
+          Exit;
+        Result := Scaled(PixXSize, PixYSize);
+      end;
+    else
+      Assert(False);
+  end;
 end;
 
 function IsRectNull(const R: TRect): Boolean;
-begin
-  Result := (R.Left = 0) and (R.Top = 0) and (R.Right = 0) and (R.Bottom = 0);
-end;
-
-function IsFloatRectNull(const R: TFloatRect): Boolean;
 begin
   Result := (R.Left = 0) and (R.Top = 0) and (R.Right = 0) and (R.Bottom = 0);
 end;
@@ -133,42 +221,10 @@ begin
   Result := Format('[%d,%d,%d,%d]', [R.Left, R.Top, R.Right, R.Bottom]);
 end;
 
-function CalcRectInPixels(const RectInUnits: TFloatRect; SizeUnit: TSizeUnit;
-  const ImageBoundsPx: TRect;  Metadata: TMetadata): TRect;
-var
-  PixXSize, PixYSize: Double;
+function TryStrToFiniteFloat(const S: string; out Value: Double;
+  const FormatSettings: TFormatSettings): Boolean;
 begin
-  Assert(not IsRectEmpty(ImageBoundsPx) and not IsFloatRectNull(RectInUnits));
-  Result := NullRect;
-
-  case SizeUnit of
-    suPixels:
-      Result := MakeScaledRect(RectInUnits, 1, 1);
-    suPercent:
-      Result := MakeScaledRect(RectInUnits,
-                               RectWidth(ImageBoundsPx) / 100,
-                               RectHeight(ImageBoundsPx) / 100);
-    suMm:
-      begin
-        if not Metadata.GetPhysicalPixelSize(TResolutionUnit.ruDpcm, PixXSize, PixYSize) then
-          Exit;
-        Result := MakeScaledRect(RectInUnits, PixXSize / 10, PixYSize / 10);
-      end;
-    suCm:
-      begin
-        if not Metadata.GetPhysicalPixelSize(TResolutionUnit.ruDpcm, PixXSize, PixYSize) then
-          Exit;
-        Result := MakeScaledRect(RectInUnits, PixXSize, PixYSize);
-      end;
-    suInch:
-      begin
-        if not Metadata.GetPhysicalPixelSize(TResolutionUnit.ruDpi, PixXSize, PixYSize) then
-          Exit;
-        Result := MakeScaledRect(RectInUnits, PixXSize, PixYSize);
-      end;
-    else
-      Assert(False);
-  end;
+  Result := TryStrToFloat(S, Value, FormatSettings) and not IsNan(Value) and not IsInfinite(Value);
 end;
 
 function EndsWithPathDelimiter(const Path: string): Boolean;

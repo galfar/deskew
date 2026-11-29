@@ -58,6 +58,10 @@ type
     procedure TestContentRect;
     procedure TestContentMargins;
     procedure TestCalcDetectionRect;
+
+    // Numbers that are not finite, limits of the content area values
+    procedure TestNonFiniteNumbers;
+    procedure TestContentValueLimits;
   end;
 
 implementation
@@ -860,7 +864,7 @@ var
 begin
   ParseResult := FCmdOptions.Parse(['-r', '10,20,190,80', 'in.png']);
   AssertParseSuccesAndEmptyError(ParseResult, '4 values');
-  AssertEquals('ContentRect', FloatRect(10, 20, 190, 80), FCmdOptions.ContentRect);
+  AssertEquals('ContentRect', TSizeRect.Make(10, 20, 190, 80), FCmdOptions.ContentRect);
   AssertTrue('Unit: pixels (Default)', suPixels = FCmdOptions.ContentSizeUnit);
 
   ParseResult := FCmdOptions.Parse(['-r', '10', 'in.png']);
@@ -874,7 +878,7 @@ begin
 
   ParseResult := FCmdOptions.Parse(['-r', '0.1,0.2,19.0,8.5,%', 'in.png']);
   AssertParseSuccesAndEmptyError(ParseResult, '4 float values + unit');
-  AssertEquals('ContentRect float + unit', FloatRect(0.1, 0.2, 19.0, 8.5), FCmdOptions.ContentRect);
+  AssertEquals('ContentRect float + unit', TSizeRect.Make(0.1, 0.2, 19.0, 8.5), FCmdOptions.ContentRect);
   AssertTrue('Unit: Pct', suPercent = FCmdOptions.ContentSizeUnit);
 
   AssertTrue('Parse: cm', FCmdOptions.Parse(['-r', '0.13,0,190,80,cm', 'in.png']));
@@ -894,7 +898,7 @@ begin
   ParseResult := FCmdOptions.Parse(['-r', 'auto', 'in.png']);
   AssertParseSuccesAndEmptyError(ParseResult, 'auto');
   AssertTrue('Auto content rect', FCmdOptions.AutoContentRect);
-  AssertTrue('No explicit rect with auto', IsFloatRectNull(FCmdOptions.ContentRect));
+  AssertTrue('No explicit rect with auto', FCmdOptions.ContentRect.IsNull);
 
   ParseResult := FCmdOptions.Parse(['-r', 'AUTO', 'in.png']);
   AssertParseSuccesAndEmptyError(ParseResult, 'auto upper case');
@@ -903,12 +907,70 @@ begin
   ParseResult := FCmdOptions.Parse(['-r', 'auto', '-r', '10,20,190,80', 'in.png']);
   AssertParseSuccesAndEmptyError(ParseResult, 'explicit rect after auto');
   AssertFalse('Explicit rect wins', FCmdOptions.AutoContentRect);
-  AssertEquals('Explicit rect after auto', FloatRect(10, 20, 190, 80), FCmdOptions.ContentRect);
+  AssertEquals('Explicit rect after auto', TSizeRect.Make(10, 20, 190, 80), FCmdOptions.ContentRect);
 
   ParseResult := FCmdOptions.Parse(['-r', 'automatic', 'in.png']);
   AssertParseFailAndErrorContains(ParseResult, 'Invalid definition of content rectangle', 'bad auto');
   ParseResult := FCmdOptions.Parse(['-m', '10', '-r', 'auto', 'in.png']);
   AssertParseFailAndErrorContains(ParseResult, 'Cannot accept content rectangle when content margins are already defined', 'margins + auto');
+end;
+
+procedure TTestCmdLineOptions.TestNonFiniteNumbers;
+const
+  Values: array[0..4] of string = ('nan', 'NaN', 'inf', '-inf', '+inf');
+var
+  ParseResult: Boolean;
+  V: string;
+  I: Integer;
+begin
+  // TryStrToFloat accepts these: they must end as a parameter error, not as an exception
+  // (comparing NaN in a range check raised EInvalidOp)
+  for I := Low(Values) to High(Values) do
+  begin
+    V := Values[I];
+
+    ParseResult := FCmdOptions.Parse(['-a', V, 'in.png']);
+    AssertParseFailAndErrorContains(ParseResult, 'Invalid value for max angle parameter', '-a ' + V);
+    ParseResult := FCmdOptions.Parse(['-d', V, 'in.png']);
+    AssertParseFailAndErrorContains(ParseResult, 'Invalid value for angle step parameter', '-d ' + V);
+    ParseResult := FCmdOptions.Parse(['-l', V, 'in.png']);
+    AssertParseFailAndErrorContains(ParseResult, 'Invalid value for skip angle parameter', '-l ' + V);
+
+    ParseResult := FCmdOptions.Parse(['-r', V + ',0,10,10', 'in.png']);
+    AssertParseFailAndErrorContains(ParseResult, 'Invalid definition of content rectangle', '-r first ' + V);
+    ParseResult := FCmdOptions.Parse(['-r', '0,0,10,' + V + ',px', 'in.png']);
+    AssertParseFailAndErrorContains(ParseResult, 'Invalid definition of content rectangle', '-r last ' + V);
+
+    ParseResult := FCmdOptions.Parse(['-m', V, 'in.png']);
+    AssertParseFailAndErrorContains(ParseResult, 'Invalid definition of content margins', '-m ' + V);
+    ParseResult := FCmdOptions.Parse(['-m', '10,' + V + ',mm', 'in.png']);
+    AssertParseFailAndErrorContains(ParseResult, 'Invalid definition of content margins', '-m second ' + V);
+    ParseResult := FCmdOptions.Parse(['-m', '1,2,3,' + V, 'in.png']);
+    AssertParseFailAndErrorContains(ParseResult, 'Invalid definition of content margins', '-m fourth ' + V);
+  end;
+end;
+
+procedure TTestCmdLineOptions.TestContentValueLimits;
+var
+  ParseResult: Boolean;
+begin
+  // From 0 to MaxSizeRectValue: positions of the edges and widths of margins
+  ParseResult := FCmdOptions.Parse(['-r', '0,0,1000000,1000000', 'in.png']);
+  AssertParseSuccesAndEmptyError(ParseResult, 'Largest rect');
+  AssertEquals('Largest rect', TSizeRect.Make(0, 0, 1000000, 1000000), FCmdOptions.ContentRect);
+  ParseResult := FCmdOptions.Parse(['-m', '1000000,mm', 'in.png']);
+  AssertParseSuccesAndEmptyError(ParseResult, 'Largest margins');
+
+  ParseResult := FCmdOptions.Parse(['-r', '-1,0,100,100', 'in.png']);
+  AssertParseFailAndErrorContains(ParseResult, 'Invalid definition of content rectangle', 'Negative rect');
+  ParseResult := FCmdOptions.Parse(['-r', '0,0,100,1000001', 'in.png']);
+  AssertParseFailAndErrorContains(ParseResult, 'Invalid definition of content rectangle', 'Too large rect');
+  ParseResult := FCmdOptions.Parse(['-r', '0,0,1e300,100', 'in.png']);
+  AssertParseFailAndErrorContains(ParseResult, 'Invalid definition of content rectangle', 'Huge rect');
+  ParseResult := FCmdOptions.Parse(['-m', '-5', 'in.png']);
+  AssertParseFailAndErrorContains(ParseResult, 'Invalid definition of content margins', 'Negative margins');
+  ParseResult := FCmdOptions.Parse(['-m', '10,2e6,%', 'in.png']);
+  AssertParseFailAndErrorContains(ParseResult, 'Invalid definition of content margins', 'Too large margins');
 end;
 
 procedure TTestCmdLineOptions.TestContentMargins;
@@ -917,30 +979,30 @@ var
 begin
   ParseResult := FCmdOptions.Parse(['-m', '100,120,140,80', 'in.png']);
   AssertParseSuccesAndEmptyError(ParseResult, '4 values');
-  AssertEquals('ContentMargins', FloatRect(100, 120, 140, 80), FCmdOptions.ContentMargins);
+  AssertEquals('ContentMargins', TSizeRect.Make(100, 120, 140, 80), FCmdOptions.ContentMargins);
   AssertTrue('Unit: pixels (Default)', suPixels = FCmdOptions.ContentSizeUnit);
 
   ParseResult := FCmdOptions.Parse(['-m', '10,12,14,8,mm', 'in.png']);
   AssertParseSuccesAndEmptyError(ParseResult, '4 values + unit');
-  AssertEquals('ContentMargins + unit', FloatRect(10, 12, 14, 8), FCmdOptions.ContentMargins);
+  AssertEquals('ContentMargins + unit', TSizeRect.Make(10, 12, 14, 8), FCmdOptions.ContentMargins);
   AssertTrue('Unit: mm', suMm = FCmdOptions.ContentSizeUnit);
 
   ParseResult := FCmdOptions.Parse(['-m', '100', 'in.png']);
   AssertParseSuccesAndEmptyError(ParseResult, '1 value');
-  AssertEquals('ContentMargins 1 value', FloatRect(100, 100, 100, 100), FCmdOptions.ContentMargins);
+  AssertEquals('ContentMargins 1 value', TSizeRect.Make(100, 100, 100, 100), FCmdOptions.ContentMargins);
 
   ParseResult := FCmdOptions.Parse(['-m', '15.5,%', 'in.png']);
   AssertParseSuccesAndEmptyError(ParseResult, '1 value + unit');
-  AssertEquals('ContentMargins 1 value', FloatRect(15.5, 15.5, 15.5, 15.5), FCmdOptions.ContentMargins);
+  AssertEquals('ContentMargins 1 value', TSizeRect.Make(15.5, 15.5, 15.5, 15.5), FCmdOptions.ContentMargins);
   AssertTrue('Unit: pct', suPercent = FCmdOptions.ContentSizeUnit);
 
   ParseResult := FCmdOptions.Parse(['-m', '100, 200', 'in.png']);
   AssertParseSuccesAndEmptyError(ParseResult, '2 values');
-  AssertEquals('ContentMargins 2 values', FloatRect(100, 200, 100, 200), FCmdOptions.ContentMargins);
+  AssertEquals('ContentMargins 2 values', TSizeRect.Make(100, 200, 100, 200), FCmdOptions.ContentMargins);
 
   ParseResult := FCmdOptions.Parse(['-m', '1,2,cm', 'in.png']);
   AssertParseSuccesAndEmptyError(ParseResult, '2 values + unit');
-  AssertEquals('ContentMargins 2 values + unit', FloatRect(1, 2, 1, 2), FCmdOptions.ContentMargins);
+  AssertEquals('ContentMargins 2 values + unit', TSizeRect.Make(1, 2, 1, 2), FCmdOptions.ContentMargins);
   AssertTrue('Unit: cm', suCm = FCmdOptions.ContentSizeUnit);
 
   ParseResult := FCmdOptions.Parse(['-m', '1,1,1,1,1', 'in.png']);
@@ -1007,7 +1069,8 @@ begin
   AssertTrue(FCmdOptions.Parse(['-m', '1,in', 'in.png']));
   AssertFalse('Missing DPI', FCmdOptions.CalcContentRectForImage(ImageBounds, Metadata, FinalRect));
 
-  AssertTrue(FCmdOptions.Parse(['-r', '-10,-20,-90,-80', 'in.png']));
+  // Negative values are refused by Parse already, a rect beyond the image is not
+  AssertTrue(FCmdOptions.Parse(['-r', '600,1200,700,1300', 'in.png']));
   AssertFalse('Rect off the image', FCmdOptions.CalcContentRectForImage(ImageBounds, Metadata, FinalRect));
 
   AssertTrue(FCmdOptions.Parse(['-m', '50.1,%', 'in.png']));

@@ -64,6 +64,10 @@ File them here:
 Version History
 ------------------------
 
+Next version (work in progress):
+
+- fix #88: the check of the margins field let `inf` and `nan` through, and the command line tool then failed on them
+
 v1.00 2026-11-23:
 
 - needs Deskew command line tool v1.35 or newer
