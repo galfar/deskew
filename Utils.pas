@@ -10,6 +10,8 @@ uses
 
 const
   NullRect: TRect = (Left: 0; Top: 0; Right: 0; Bottom: 0);
+  // Largest number accepted for a side of TSizeRect (a million pixels or a kilometer in mm)
+  MaxSizeRectValue = 1000000;
   {$I BuildTarget.inc}
 
 type
@@ -125,10 +127,6 @@ uses
   ImagingJpegLib,
   ImagingTiffBackend,
   ImagingLibWebP;
-
-const
-  // Largest number accepted for a side of TSizeRect (a million pixels or a kilometer in mm)
-  MaxSizeRectValue = 1000000;
 
 { TSizeRect }
 

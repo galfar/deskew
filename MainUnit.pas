@@ -534,7 +534,13 @@ var
 
     WriteLn(Log^, 'Saving work image (', Options.WorkImageFileName, ') ...');
     EnsureOutputLocation(Options.WorkImageFileName);
-    WorkImage.SaveToFile(Options.WorkImageFileName);
+    try
+      if not WorkImage.SaveToFile(Options.WorkImageFileName) then
+        raise Exception.Create('Could not save work image: ' + Options.WorkImageFileName);
+    except
+      SysUtils.DeleteFile(Options.WorkImageFileName);
+      raise;
+    end;
     Report.WorkImageFile := ExpandFileName(Options.WorkImageFileName);
     WriteTiming(tsWorkImage);
   end;
@@ -864,7 +870,9 @@ begin
             GlobalMetadata.CopyLoadedMetaItemsForSaving;
             // Save the output
             try
-              OutputImage.SaveToFile(Options.OutputFileName);
+              // Imaging returns False when the format cannot be saved here (e.g. WebP without libwebp)
+              if not OutputImage.SaveToFile(Options.OutputFileName) then
+                raise Exception.Create('Could not save output image: ' + Options.OutputFileName);
             except
               // Do not leave empty or broken file behind
               SysUtils.DeleteFile(Options.OutputFileName);
