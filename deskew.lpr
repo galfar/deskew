@@ -20,7 +20,8 @@ uses
   ImageUtils in 'ImageUtils.pas',
   Utils in 'Utils.pas',
   Reporting in 'Reporting.pas',
-  MainUnit in 'MainUnit.pas';
+  MainUnit in 'MainUnit.pas',
+  Imaging;
 
 begin
 {$IFDEF DEBUG}
