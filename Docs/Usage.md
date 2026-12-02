@@ -239,8 +239,22 @@ More information printed to the output. Any combination of these letters:
 | `t` | time taken by each step |
 | `l` | libraries used for zlib, JPEG, TIFF and WebP: shared libraries found on the system, or the code built in (see [Good to know](#good-to-know)) |
 | `w` | save the work image: black and white image that the detection sees, with a red frame inside the area where the skew was detected and a green one around the found content. It is saved next to the output as `<output file name>.work.png` (always PNG), also in detect only mode |
+| `h` | save the [debug output](#debug-output) of the skew detection: Hough accumulator and the strongest lines, next to the output as `<output file name>.hough.png`, `.lines.png` and `.debug.json`, also in detect only mode |
 | `j` | [JSON report](#json-report) to standard output; the text output goes to standard error then |
 | `r` | [JSON report](#json-report) to a file: name of the output file with `.json` added |
+
+### Debug output
+
+`-s h` saves what the skew detection worked with, for finding out why a page got a wrong angle. Nothing is saved when the detection did not run (blank page). Colors are the same in both images: green for the strongest lines that make the result, red for the strong lines that do not (they are further than the tolerance from the peak angle).
+
+`<output file name>.hough.png` has two parts:
+
+- At the top, the score of every tested angle (left: `-a` negative, right: `-a` positive). The angle with the highest score is the peak (green line), the light green band around it is the tolerance (lines in it are averaged into the result), the blue line is the resulting skew angle and the gray one zero.
+- Below, the Hough accumulator: one column for each tested angle, one row for each distance of a line from the top left corner of the detection area (top is above the page), brightness is the number of baseline pixels on that line (logarithmic). Text lines are the bright points in the column of the skew angle, the strongest lines are circled. Large accumulators are shrunk (several distances or angles in one pixel, the most votes are shown), small ones widened; the numbers are in the JSON file.
+
+`<output file name>.lines.png` is the grayscale page (lightened) with the strongest lines drawn across the detection area, with a blue frame inside the detection area and an orange one around the found content (as in the work image, so they do not cover each other). Pages larger than 4000 pixels are shrunk.
+
+`<output file name>.debug.json` has the numbers: the angles (`skewAngle`, `peakAngle`, `tolerance`, `angleStart`, `angleStep`, `angleCount`), the accumulator (`detectionRect`, `minDistance`, `distanceCount`, `axisDistance`: distance measured along the axis instead of perpendicular to the line, used with `-a` over 20), the layout of the Hough image (`houghImage`), the shrink factor of the lines image (`linesImage.scale`), the strongest lines (`bestLines`: `angle`, `distance`, `votes`, `atPeak`) and the scores (`angleScores`, one for each tested angle). These members can still change.
 
 ### `-h` help
 
@@ -368,7 +382,9 @@ deskew -s r -o out/page.tif page.tif
     "tiffCompression": null,
     "detectOnly": false,
     "forceRotation": false,
-    "cropToInput": false
+    "cropToInput": false,
+    "saveWorkImage": false,
+    "saveDebugOutput": false
   },
   "detection": {
     "skewAngle": -1.375,
@@ -397,12 +413,14 @@ deskew -s r -o out/page.tif page.tif
     "tiffCompression": null
   },
   "workImageFile": null,
+  "debugFiles": [],
   "timingsMs": {
     "load": 4.331,
     "grayConversion": 2.084,
     "thresholding": 15.744,
     "contentDetection": 3.593,
     "skewDetection": 107.613,
+    "debugOutput": null,
     "workImage": null,
     "formatConversion": 6.120,
     "rotation": 210.744,
@@ -420,7 +438,7 @@ deskew -s r -o out/page.tif page.tif
 | `input.file` | full path of the input file |
 | `input.width`, `height`, `format` | size in pixels and pixel format of the loaded image |
 | `input.dpiX`, `dpiY` | print resolution used for the image: from the file, or the one given with `-p`. `null` when it is not known |
-| `parameters` | options of the run including the defaults. `thresholdLevel` is the value of `-t` (`null` with automatic threshold), `contentArea` is `page`, `rect`, `margins` or `auto` and `contentAreaValues` has the numbers of `-r` or `-m` in `contentAreaUnit`. Members for options that were not given and have no fixed default are `null` |
+| `parameters` | options of the run including the defaults. `thresholdLevel` is the value of `-t` (`null` with automatic threshold), `contentArea` is `page`, `rect`, `margins` or `auto` and `contentAreaValues` has the numbers of `-r` or `-m` in `contentAreaUnit`. Members for options that were not given and have no fixed default are `null`. Of the `-s` flags only those that save files next to the output are here: `saveWorkImage` (`-s w`) and `saveDebugOutput` (`-s h`) |
 | `detection.skewAngle` | detected skew angle in degrees, [positive when the content is turned clockwise](#what-the-detection-reports) |
 | `detection.confidence` | 0 to 1 (the text output shows it in percents) |
 | `detection.outcome` | `detected`, `noContent`, `lowConfidence` or `atRangeLimit`, see [the outcomes](#what-the-detection-reports) |
@@ -435,7 +453,8 @@ deskew -s r -o out/page.tif page.tif
 | `output.width`, `height`, `format` | size and pixel format of the written image, `null` when nothing was written |
 | `output.tiffCompression` | TIFF compression asked from the TIFF writer when a TIFF was saved: the scheme of `-c t...`, with `input` and `input-lossless` replaced by the scheme found in the input (e.g. `g4`, `lzw`). `null` when the writer's default is used (LZW, CCITT G4 for 1-bit images) or no TIFF was saved. The writer still switches 1-bit images to G4 and uses LZW when the scheme does not fit the image (e.g. JPEG for 1-bit). `parameters.tiffCompression` is the option as given |
 | `workImageFile` | full path of the work image saved with `-s w`, `null` when none was saved |
-| `timingsMs` | time of the steps in milliseconds, `null` for steps that did not run: `load`, `grayConversion` (working copy of the image for the detection), `thresholding` (automatic threshold; with `-r auto` both runs, for the page and for the found content), `contentDetection`, `skewDetection`, `workImage` (`-s w`), `formatConversion` (pixel format changes of the image before the rotation and for the output, e.g. `-f`), `rotation`, `save`. `total` is the time of the whole run, including what is not listed (parsing, the report itself) |
+| `debugFiles` | full paths of the [debug output](#debug-output) files saved with `-s h`, empty when none were saved |
+| `timingsMs` | time of the steps in milliseconds, `null` for steps that did not run: `load`, `grayConversion` (working copy of the image for the detection), `thresholding` (automatic threshold; with `-r auto` both runs, for the page and for the found content), `contentDetection`, `skewDetection`, `debugOutput` (`-s h`), `workImage` (`-s w`), `formatConversion` (pixel format changes of the image before the rotation and for the output, e.g. `-f`), `rotation`, `save`. `total` is the time of the whole run, including what is not listed (parsing, the report itself) |
 | `error` | `null`, or the error message when the run failed |
 
 What can be counted on:

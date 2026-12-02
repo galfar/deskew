@@ -77,6 +77,7 @@ type
     FShowTimings: Boolean;
     FShowLibraries: Boolean;
     FSaveWorkImage: Boolean;
+    FSaveDebugOutput: Boolean;
     FJsonToStdOut: Boolean;
     FJsonReportFile: Boolean;
     FHelpRequested: Boolean;
@@ -108,6 +109,12 @@ type
     // Name of the work image file (when SaveWorkImage is set): output file
     // name with extension replaced by ".work.png", also in detect only mode.
     function WorkImageFileName: string;
+    // Names of the debug output files (when SaveDebugOutput is set): output file
+    // name with extension replaced by ".hough.png", ".lines.png" and ".debug.json",
+    // also in detect only mode.
+    function HoughImageFileName: string;
+    function LinesImageFileName: string;
+    function DebugJsonFileName: string;
 
     // Calculates final content rectangle in pixels for given image based
     // on user input (content vs margin, units).
@@ -181,6 +188,9 @@ type
     // Save "working" thresholded image (for testing and tweaking thresholding), effectively an input
     // for skew detection.
     property SaveWorkImage: Boolean read FSaveWorkImage;
+    // Save what the skew detection worked with: Hough accumulator with the score
+    // of the angles, the strongest lines drawn over the page, numbers in JSON
+    property SaveDebugOutput: Boolean read FSaveDebugOutput;
     // Write JSON report to standard output. No other text is written there then.
     property JsonToStdOut: Boolean read FJsonToStdOut;
     // Write JSON report to a file next to the output file
@@ -220,6 +230,9 @@ const
   SDefaultOutputFileExt = 'png';
   SJsonReportFileExt = '.json';
   SWorkImageFileExt = '.work.png';
+  SHoughImageFileExt = '.hough.png';
+  SLinesImageFileExt = '.lines.png';
+  SDebugJsonFileExt = '.debug.json';
 
 var
   FloatFmtSettings: TFormatSettings;
@@ -275,6 +288,7 @@ begin
   FShowTimings:= False;
   FShowLibraries := False;
   FSaveWorkImage := False;
+  FSaveDebugOutput := False;
   FJsonToStdOut := False;
   FJsonReportFile := False;
   FHelpRequested := False;
@@ -416,13 +430,14 @@ begin
   end
   else if Param = '-s' then
   begin
-    if not CheckFlags('sptwjrl', 'info') then
+    if not CheckFlags('sptwjrlh', 'info') then
       Exit(False);
     if ContainsText(Value, 's') then FShowDetectionStats := True;
     if ContainsText(Value, 'p') then FShowParams := True;
     if ContainsText(Value, 't') then FShowTimings := True;
     if ContainsText(Value, 'l') then FShowLibraries := True;
     if ContainsText(Value, 'w') then FSaveWorkImage := True;
+    if ContainsText(Value, 'h') then FSaveDebugOutput := True;
     if ContainsText(Value, 'j') then FJsonToStdOut := True;
     if ContainsText(Value, 'r') then FJsonReportFile := True;
   end
@@ -828,7 +843,7 @@ begin
                                + Iff(ofForceRotation in FOperationalFlags, 'force-rotation ', '') + sLineBreak +
     '  info flags          = ' + Iff(ShowParams, 'params ', '') + Iff(ShowDetectionStats, 'detection-stats ', '') +
       Iff(ShowTimings, 'timings ', '') + Iff(ShowLibraries, 'libraries ', '') +
-      Iff(SaveWorkImage, 'save-work-image ', '') +
+      Iff(SaveWorkImage, 'save-work-image ', '') + Iff(SaveDebugOutput, 'save-debug-output ', '') +
       Iff(JsonToStdOut, 'json-stdout ', '') + Iff(JsonReportFile, 'json-file ', '') + sLineBreak +
     '  output file specs   = jpeg quality:' + CompJpegStr + ' tiff compression:' + CompTiffStr + sLineBreak;
 end;
@@ -898,6 +913,9 @@ begin
   Json.AddBool('detectOnly', ofDetectOnly in OperationalFlags);
   Json.AddBool('forceRotation', ofForceRotation in OperationalFlags);
   Json.AddBool('cropToInput', ofCropToInput in OperationalFlags);
+  // Info flags that save files next to the output (-s w, -s h)
+  Json.AddBool('saveWorkImage', SaveWorkImage);
+  Json.AddBool('saveDebugOutput', SaveDebugOutput);
 end;
 
 function TCmdLineOptions.JsonReportFileName: string;
@@ -912,6 +930,27 @@ begin
   Result := '';
   if OutputFileName <> '' then
     Result := ChangeFileExt(OutputFileName, SWorkImageFileExt);
+end;
+
+function TCmdLineOptions.HoughImageFileName: string;
+begin
+  Result := '';
+  if OutputFileName <> '' then
+    Result := ChangeFileExt(OutputFileName, SHoughImageFileExt);
+end;
+
+function TCmdLineOptions.LinesImageFileName: string;
+begin
+  Result := '';
+  if OutputFileName <> '' then
+    Result := ChangeFileExt(OutputFileName, SLinesImageFileExt);
+end;
+
+function TCmdLineOptions.DebugJsonFileName: string;
+begin
+  Result := '';
+  if OutputFileName <> '' then
+    Result := ChangeFileExt(OutputFileName, SDebugJsonFileExt);
 end;
 
 initialization

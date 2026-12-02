@@ -55,6 +55,46 @@ type
   end;
   PCalcSkewAngleStats = ^TCalcSkewAngleStats;
 
+  // Line of the Hough accumulator: all the baseline pixels with
+  // D = Y * Cos(Angle) - X * Sin(Angle) in [Distance, Distance + 1),
+  // X and Y relative to the top left corner of the detection area
+  // (with TSkewDetectionDetails.AxisDistance Sin and Cos are divided by the larger of their
+  // absolute values: D is then the Y (or X) where the line crosses the axis).
+  TSkewLine = record
+    Votes: Integer;
+    Angle: Double;
+    Distance: Double;
+    // Used for the resulting angle: within tolerance of the peak angle
+    AtPeak: Boolean;
+  end;
+  TSkewLineArray = array of TSkewLine;
+
+  // What the skew detection worked with, for debugging and visualisation
+  TSkewDetectionDetails = record
+    // Part of the image that was searched (pixel rows that were tested for
+    // baseline pixels, so without the last row of the image)
+    DetectionRect: TRect;
+    // Tested angles: AngleCount of them from AngleStart by AngleStep (degrees)
+    AngleStart, AngleStep: Double;
+    AngleCount: Integer;
+    // Distances in the accumulator: DistanceCount of them from MinDistance by 1
+    MinDistance: Double;
+    DistanceCount: Integer;
+    // Distance measured along the dominant axis, see TSkewLine
+    AxisDistance: Boolean;
+    PeakAngle: Double;
+    // Lines this close to the peak angle are used for the result
+    Tolerance: Double;
+    SkewAngle: Double;
+    // Score of every tested angle: sum of squared votes of its lines
+    AngleScores: TDoubleDynArray;
+    // The strongest lines, best first
+    BestLines: TSkewLineArray;
+    // Votes: AngleCount blocks (one for each angle) of DistanceCount distances
+    Accumulator: TIntegerDynArray;
+  end;
+  PSkewDetectionDetails = ^TSkewDetectionDetails;
+
 const
   // Detection with lower confidence ends as sdoLowConfidence
   MinDetectionConfidence = 0.3;
@@ -98,10 +138,13 @@ const
   the outcome of the detection and its confidence - the returned angle should not
   be used for anything serious unless Stats.Outcome is sdoDetected. It is 0 when
   the outcome is sdoNoContent.
-  Confidence tells how much the peak angle stands out from the others. }
+  Confidence tells how much the peak angle stands out from the others.
+
+  Details (optional) get the accumulator, scores and the strongest lines. The accumulator
+  is the one used for the detection, it stays in memory as long as Details keep it. }
 function CalcRotationAngle(const MaxAngle, AngleStep: Double; Threshold: Integer;
   Width, Height: Integer; Pixels: PBuffer; DetectionArea: PRect = nil;
-  Stats: PCalcSkewAngleStats = nil): Double;
+  Stats: PCalcSkewAngleStats = nil; Details: PSkewDetectionDetails = nil): Double;
 
 implementation
 
@@ -134,7 +177,8 @@ begin
 end;
 
 function CalcRotationAngle(const MaxAngle, AngleStep: Double; Threshold: Integer;
-  Width, Height: Integer; Pixels: PBuffer; DetectionArea: PRect; Stats: PCalcSkewAngleStats): Double;
+  Width, Height: Integer; Pixels: PBuffer; DetectionArea: PRect; Stats: PCalcSkewAngleStats;
+  Details: PSkewDetectionDetails): Double;
 const
   // Number of "best" lines (with most votes) we take into account
   // when determining resulting rotation angle.
@@ -212,7 +256,7 @@ var
   // For each angle block we track here all the lines in the same direction with any distance from
   // the origin (where distance fits into the page).
   // AccumulatorSize = AlphaSteps * DistCount
-  HoughAccumulator: array of Integer;
+  HoughAccumulator: TIntegerDynArray;
   AccumulatorSize: Integer;
   // Coordinates of baseline pixels of the current pass, relative to the content rect
   PointsX, PointsY: array of Integer;
@@ -221,7 +265,7 @@ var
   // each voted once for every tested angle
   TestedPixels: Int64;
   // Score of each tested angle: sum of squared votes of its lines
-  AngleScores: array of Double;
+  AngleScores: TDoubleDynArray;
   // Tested angle with the best score and its index, how much it stands out
   // from the other angles and how much the result can be trusted
   PeakAngle: Double;
@@ -237,6 +281,7 @@ var
   // Helpers for the result
   I, LineCount: Integer;
   SumAngles: Double;
+  AtPeak: array of Boolean;
 
   // Calculates final angle for given angle step.
   function GetFinalAngle(StepIndex: Integer): Double;
@@ -517,6 +562,7 @@ begin
   SumAngles := 0;
   LineCount := 0;
   LinesAtPeak := 0;
+  SetLength(AtPeak, BestLinesCount);
 
   for I := 0 to BestLinesCount - 1 do
     if BestLines[I].Count > 0 then
@@ -526,6 +572,7 @@ begin
       begin
         SumAngles := SumAngles + BestLines[I].Alpha;
         Inc(LinesAtPeak);
+        AtPeak[I] := True;
       end;
     end;
 
@@ -548,6 +595,33 @@ begin
     Stats.PeakAngle := PeakAngle;
     Stats.Sharpness := Sharpness;
     Stats.LinesAtPeak := LinesAtPeak;
+  end;
+
+  if Details <> nil then
+  begin
+    Details.DetectionRect := Rect(ContentRect.Left, ContentRect.Top,
+      ContentRect.Left + PageWidth, ContentRect.Top + PageHeight);
+    Details.AngleStart := AlphaStart;
+    Details.AngleStep := AngleStep;
+    Details.AngleCount := AlphaSteps;
+    Details.MinDistance := MinDist;
+    Details.DistanceCount := DistCount;
+    Details.AxisDistance := MaxAngle > AxisDistanceMinMaxAngle;
+    Details.PeakAngle := PeakAngle;
+    Details.Tolerance := Tolerance;
+    Details.SkewAngle := Result;
+    // Dynamic arrays are shared, not copied
+    Details.AngleScores := AngleScores;
+    Details.Accumulator := HoughAccumulator;
+    // Lines with votes only, they are first (best lines are sorted)
+    SetLength(Details.BestLines, LineCount);
+    for I := 0 to LineCount - 1 do
+    begin
+      Details.BestLines[I].Votes := BestLines[I].Count;
+      Details.BestLines[I].Angle := BestLines[I].Alpha;
+      Details.BestLines[I].Distance := BestLines[I].Distance;
+      Details.BestLines[I].AtPeak := AtPeak[I];
+    end;
   end;
 end;
 

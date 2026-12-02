@@ -122,6 +122,8 @@ Usage: deskew [-o output] [-a angle] [-b color] [..] input
                    l - libraries used for zlib, JPEG, TIFF and WebP (shared or built in),
                    w - save work image to <output file name>.work.png: thresholded,
                        detection area framed red, found content green,
+                   h - save skew detection debug output (Hough accumulator, the strongest
+                       lines): <output file name>.hough.png, .lines.png, .debug.json,
                    j - JSON report to standard output (and nothing else there),
                    r - JSON report to file <output file name>.json
     -c specs:      Output file format specs (compression etc.). Several specs
