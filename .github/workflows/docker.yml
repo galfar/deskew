@@ -1,6 +1,7 @@
 # Docker image of the command line tool: ghcr.io/galfar/deskew:<version> and :latest
 # for linux/amd64 and linux/arm64, the same image also on Docker Hub as docker.io/xorgo/deskew
-# (secrets DOCKERHUB_USERNAME and DOCKERHUB_TOKEN, a personal access token with write access).
+# (secrets DOCKERHUB_USERNAME and DOCKERHUB_TOKEN, a personal access token with read, write and
+# delete access, which updating the repository overview needs).
 # Made from the Linux release archives of a published release (nothing is compiled), so it
 # runs after the release is published by hand. Pre-releases (the CI "snapshot") are skipped.
 name: Docker image
@@ -72,9 +73,13 @@ jobs:
           username: ${{ secrets.DOCKERHUB_USERNAME }}
           password: ${{ secrets.DOCKERHUB_TOKEN }}
 
+      # Annotations also on the index (multi-arch manifest): GHCR shows the package description
+      # only from there
       - name: Image tags and labels
         id: meta
         uses: docker/metadata-action@v6
+        env:
+          DOCKER_METADATA_ANNOTATIONS_LEVELS: manifest,index
         with:
           images: |
             ${{ env.IMAGE }}
@@ -109,3 +114,13 @@ jobs:
                 "$image:$VERSION" -o /out/check.png 2.png
             done
           done
+
+      # Overview on Docker Hub from Scripts/docker/README.md (of the checked out commit)
+      - name: Docker Hub overview
+        uses: peter-evans/dockerhub-description@v5
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+          repository: xorgo/deskew
+          short-description: Deskew is a command line tool for straightening scanned text documents.
+          readme-filepath: Scripts/docker/README.md
