@@ -75,6 +75,8 @@ brew install deskew/tap/deskew
 docker run --rm -v "$PWD:/data" --user "$(id -u):$(id -g)" ghcr.io/galfar/deskew -o out.png scan.png
 ```
 
+The same image is on Docker Hub as `xorgo/deskew` (<https://hub.docker.com/r/xorgo/deskew>).
+
 **Development snapshot**
 
 <https://github.com/galfar/deskew/releases/tag/snapshot>  
