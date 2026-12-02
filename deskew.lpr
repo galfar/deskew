@@ -19,6 +19,7 @@ uses
   CmdLineOptions in 'CmdLineOptions.pas',
   ImageUtils in 'ImageUtils.pas',
   Utils in 'Utils.pas',
+  Reporting in 'Reporting.pas',
   MainUnit in 'MainUnit.pas';
 
 begin
