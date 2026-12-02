@@ -64,6 +64,9 @@ echo "Using '$DESKEW' executable"
 ./$DESKEW -s l -g d ../TestImages/F1550.jpg
 # Report and work image into a new directory in detect only mode: TestOut/Reports/3.png.json, 3.work.png
 ./$DESKEW -s rw -g d -o TestOut/Reports/ ../TestImages/3.png
+# Debug output of the detection: TestOut/OutDebug1.hough.png, .lines.png (shrunk, page over 4000 px),
+# .debug.json; max angle over 20 (distance along the axis), found content area
+./$DESKEW -a 30 -r auto -s h -o TestOut/OutDebug1.png ../TestImages/1big.png
 
 # Binary LZW TIFF in and out, default compression (LZW)
 ./$DESKEW -t a -a 5 -o TestOut/Out1.tif ../TestImages/1-lzw.tif

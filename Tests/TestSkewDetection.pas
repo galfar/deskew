@@ -8,7 +8,8 @@ uses
   ImagingTypes, Imaging, ImagingClasses, ImagingUtility,
   Utils,
   ImageUtils,
-  RotationDetector;
+  RotationDetector,
+  Reporting;
 
 type
   { Base for tests working with synthetic page images: white 8bit grayscale
@@ -62,6 +63,8 @@ type
     procedure TestFullAngleRange;
     procedure TestNoPreferenceForDiagonal;
     procedure TestColumnsAndTable;
+    procedure TestDetails;
+    procedure TestDetailsAxisDistance;
   end;
 
   TTestContentDetection = class(TPageImageTestCase)
@@ -467,6 +470,97 @@ begin
 
   AssertAngle('Columns and table', Angle, Detect);
   AssertOutcome('Columns and table', sdoDetected);
+end;
+
+procedure TTestSkewDetection.TestDetails;
+const
+  Angle = 2;
+var
+  Details: TSkewDetectionDetails;
+  Plain, WithDetails: Double;
+  I, AngleIndex, DistanceIndex: Integer;
+  Sum: Int64;
+  X1, Y1, X2, Y2: Double;
+  Area: TRect;
+begin
+  DrawTextLines(Angle, Rect(60, 60, 540, 740));
+  Area := Rect(20, 30, 580, 770);
+
+  Plain := Detect(10, 0.1, @Area);
+  FillChar(FStats, SizeOf(FStats), 0);
+  Details := Default(TSkewDetectionDetails);
+  WithDetails := CalcRotationAngle(10, 0.1, Threshold, FImage.Width, FImage.Height,
+    FImage.Bits, @Area, @FStats, @Details);
+  // Details do not change the result
+  AssertEquals('same angle', Plain, WithDetails);
+  AssertEquals('skew angle', WithDetails, Details.SkewAngle);
+
+  AssertEquals('detection rect', Area, Details.DetectionRect);
+  AssertEquals('angle start', -10.0, Details.AngleStart);
+  AssertEquals('angle step', 0.1, Details.AngleStep);
+  AssertTrue('angle count', Details.AngleCount = 201);
+  AssertFalse('perpendicular distance', Details.AxisDistance);
+  AssertTrue('accumulator size', Length(Details.Accumulator) = FStats.AccumulatorSize);
+  AssertTrue('accumulator layout', Int64(Details.AngleCount) * Details.DistanceCount = FStats.AccumulatorSize);
+  AssertTrue('scores', Length(Details.AngleScores) = Details.AngleCount);
+  AssertEquals('peak angle', FStats.PeakAngle, Details.PeakAngle);
+  AssertTrue('tolerance', Abs(Details.Tolerance - 0.5) < 1E-6);
+
+  // Every tested pixel votes once for every angle
+  for AngleIndex := 0 to Details.AngleCount - 1 do
+  begin
+    Sum := 0;
+    for DistanceIndex := 0 to Details.DistanceCount - 1 do
+      Inc(Sum, Details.Accumulator[AngleIndex * Details.DistanceCount + DistanceIndex]);
+    AssertTrue('votes of angle ' + IntToStr(AngleIndex), Sum = FStats.TestedPixels);
+  end;
+
+  AssertTrue('best lines', Length(Details.BestLines) = 20);
+  for I := 0 to High(Details.BestLines) do
+  begin
+    AssertTrue('line at peak', Details.BestLines[I].AtPeak);
+    AssertAngle('line angle', Angle, Details.BestLines[I].Angle, 0.5);
+    if I > 0 then
+      AssertTrue('best first', Details.BestLines[I].Votes <= Details.BestLines[I - 1].Votes);
+    AssertTrue('votes', Details.BestLines[I].Votes = Details.Accumulator[
+      Round((Details.BestLines[I].Angle - Details.AngleStart) / Details.AngleStep) * Details.DistanceCount +
+      Round(Details.BestLines[I].Distance - Details.MinDistance)]);
+
+    // Lines go across the detection area with the skew of the text
+    GetSkewLineEnds(Details, Details.BestLines[I], X1, Y1, X2, Y2);
+    AssertTrue('left end', Abs(X1 - Area.Left) < 1E-9);
+    AssertTrue('right end', Abs(X2 - Area.Right) < 1E-9);
+    AssertAngle('line slope', Details.BestLines[I].Angle, ArcTan2(Y2 - Y1, X2 - X1) * 180 / Pi, 1E-6);
+    AssertTrue('line through text', ((Y1 + Y2) / 2 > 60) and ((Y1 + Y2) / 2 < 740));
+  end;
+  AssertTrue('lines at peak', FStats.LinesAtPeak = 20);
+end;
+
+procedure TTestSkewDetection.TestDetailsAxisDistance;
+const
+  Angle = -25;
+var
+  Details: TSkewDetectionDetails;
+  I, Count: Integer;
+  X1, Y1, X2, Y2: Double;
+begin
+  // Max angle over 20: distance is measured along the dominant axis
+  DrawTextLines(Angle, Rect(60, 60, 540, 740));
+  Details := Default(TSkewDetectionDetails);
+  CalcRotationAngle(30, 0.5, Threshold, FImage.Width, FImage.Height, FImage.Bits, nil, @FStats, @Details);
+  AssertTrue('axis distance', Details.AxisDistance);
+  Count := 0;
+  for I := 0 to High(Details.BestLines) do
+    if Details.BestLines[I].AtPeak then
+    begin
+      Inc(Count);
+      GetSkewLineEnds(Details, Details.BestLines[I], X1, Y1, X2, Y2);
+      AssertAngle('line slope', Details.BestLines[I].Angle, ArcTan2(Y2 - Y1, X2 - X1) * 180 / Pi, 1E-6);
+      // Distance is the Y where the line crosses the left edge of the area
+      AssertTrue('crosses the axis', Abs(Details.BestLines[I].Distance + 0.5 - Y1) < 1E-6);
+      AssertTrue('line through text', ((Y1 + Y2) / 2 > 60) and ((Y1 + Y2) / 2 < 740));
+    end;
+  AssertTrue('lines at peak', Count >= 3);
 end;
 
 { TTestContentDetection }

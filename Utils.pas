@@ -69,16 +69,24 @@ type
   TJsonWriter = class
   private
     FText: string;
-    // One item for each open object: True when it has some member already
+    // One item for each open object or array: True when it has some member already
     FHasMembers: array of Boolean;
+    // One item for each open object or array: True for array (its items have no names)
+    FIsArray: array of Boolean;
+    procedure Open(const Name, Bracket: string; IsArray: Boolean);
+    procedure Close(const Bracket: string);
     procedure WriteName(const Name: string);
     procedure AddRaw(const Name, RawValue: string);
   public
     constructor Create;
 
-    // Root object is opened with an empty name
+    // Root object is opened with an empty name. Items of arrays have empty names
+    // (Add* methods and BeginObject/BeginArray inside an array).
     procedure BeginObject(const Name: string = '');
     procedure EndObject;
+    // Every item of an array is written on its own line
+    procedure BeginArray(const Name: string = '');
+    procedure EndArray;
 
     procedure AddString(const Name, Value: string);
     procedure AddInt(const Name: string; const Value: Int64);
@@ -311,6 +319,7 @@ constructor TJsonWriter.Create;
 begin
   FText := '';
   SetLength(FHasMembers, 0);
+  SetLength(FIsArray, 0);
 end;
 
 procedure TJsonWriter.WriteName(const Name: string);
@@ -325,7 +334,8 @@ begin
     Exit;
   end;
 
-  Assert(Name <> '');
+  // Members of objects have names, items of arrays do not
+  Assert((Name <> '') <> FIsArray[Level - 1]);
   if FHasMembers[Level - 1] then
     FText := FText + ',';
   FHasMembers[Level - 1] := True;
@@ -333,7 +343,8 @@ begin
   FText := FText + sLineBreak;
   for I := 1 to Level do
     FText := FText + SIndent;
-  FText := FText + JsonQuote(ToUnicode(Name)) + ': ';
+  if Name <> '' then
+    FText := FText + JsonQuote(ToUnicode(Name)) + ': ';
 end;
 
 procedure TJsonWriter.AddRaw(const Name, RawValue: string);
@@ -342,15 +353,17 @@ begin
   FText := FText + RawValue;
 end;
 
-procedure TJsonWriter.BeginObject(const Name: string);
+procedure TJsonWriter.Open(const Name, Bracket: string; IsArray: Boolean);
 begin
   WriteName(Name);
-  FText := FText + '{';
+  FText := FText + Bracket;
   SetLength(FHasMembers, Length(FHasMembers) + 1);
   FHasMembers[High(FHasMembers)] := False;
+  SetLength(FIsArray, Length(FIsArray) + 1);
+  FIsArray[High(FIsArray)] := IsArray;
 end;
 
-procedure TJsonWriter.EndObject;
+procedure TJsonWriter.Close(const Bracket: string);
 var
   I, Level: Integer;
 begin
@@ -363,8 +376,31 @@ begin
     for I := 1 to Level - 1 do
       FText := FText + SIndent;
   end;
-  FText := FText + '}';
+  FText := FText + Bracket;
   SetLength(FHasMembers, Level - 1);
+  SetLength(FIsArray, Level - 1);
+end;
+
+procedure TJsonWriter.BeginObject(const Name: string);
+begin
+  Open(Name, '{', False);
+end;
+
+procedure TJsonWriter.EndObject;
+begin
+  Assert(not FIsArray[High(FIsArray)]);
+  Close('}');
+end;
+
+procedure TJsonWriter.BeginArray(const Name: string);
+begin
+  Open(Name, '[', True);
+end;
+
+procedure TJsonWriter.EndArray;
+begin
+  Assert(FIsArray[High(FIsArray)]);
+  Close(']');
 end;
 
 procedure TJsonWriter.AddString(const Name, Value: string);

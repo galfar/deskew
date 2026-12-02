@@ -586,6 +586,13 @@ begin
   AssertFalse('Info: !json file', FCmdOptions.JsonReportFile);
   AssertFalse('Info: !libraries', FCmdOptions.ShowLibraries);
 
+  ParseResult := FCmdOptions.Parse(['-s', 'h', 'in.png']);
+  AssertParseSuccesAndEmptyError(ParseResult, 'debug output flag');
+  AssertTrue('Info: debug output', FCmdOptions.SaveDebugOutput);
+  AssertFalse('Info: !work-image with debug output', FCmdOptions.SaveWorkImage);
+  ParseResult := FCmdOptions.Parse(['-s', 't', 'in.png']);
+  AssertFalse('Info: !debug output', FCmdOptions.SaveDebugOutput);
+
   ParseResult := FCmdOptions.Parse(['-s', 'lt', 'in.png']);
   AssertParseSuccesAndEmptyError(ParseResult, 'libraries flag');
   AssertTrue('Info: libraries', FCmdOptions.ShowLibraries);
@@ -708,6 +715,9 @@ begin
   AssertParseSuccesAndEmptyError(ParseResult, 'detect only');
   AssertEquals('detect only: report', 'reports/in.tif.json', FCmdOptions.JsonReportFileName);
   AssertEquals('detect only: work image', 'reports/in.work.png', FCmdOptions.WorkImageFileName);
+  AssertEquals('detect only: hough image', 'reports/in.hough.png', FCmdOptions.HoughImageFileName);
+  AssertEquals('detect only: lines image', 'reports/in.lines.png', FCmdOptions.LinesImageFileName);
+  AssertEquals('detect only: debug json', 'reports/in.debug.json', FCmdOptions.DebugJsonFileName);
 
   // Existing directory without the delimiter
   CurrentDir := ExcludeTrailingPathDelimiter(GetCurrentDir);
@@ -826,10 +836,12 @@ begin
   AssertHas('defaults', '"tiffCompression": null,');
   AssertHas('defaults', '"detectOnly": false,');
   AssertHas('defaults', '"forceRotation": false,');
-  AssertHas('defaults', '"cropToInput": false');
+  AssertHas('defaults', '"cropToInput": false,');
+  AssertHas('defaults', '"saveWorkImage": false,');
+  AssertHas('defaults', '"saveDebugOutput": false');
 
   Text := ParseToJson(['-a', '25.5', '-d', '0.05', '-l', '1', '-t', '100', '-m', '5,10,mm', '-p', '300',
-    '-q', 'lanczos', '-b', '80ff0000', '-f', 'g8', '-c', 'j85,tdeflate', '-g', 'cdf', 'in.png']);
+    '-q', 'lanczos', '-b', '80ff0000', '-f', 'g8', '-c', 'j85,tdeflate', '-g', 'cdf', '-s', 'wh', 'in.png']);
   AssertHas('all set', '"maxAngle": 25.5,');
   AssertHas('all set', '"angleStep": 0.05,');
   AssertHas('all set', '"skipAngle": 1,');
@@ -846,7 +858,9 @@ begin
   AssertHas('all set', '"tiffCompression": "deflate",');
   AssertHas('all set', '"detectOnly": true,');
   AssertHas('all set', '"forceRotation": true,');
-  AssertHas('all set', '"cropToInput": true');
+  AssertHas('all set', '"cropToInput": true,');
+  AssertHas('all set', '"saveWorkImage": true,');
+  AssertHas('all set', '"saveDebugOutput": true');
 
   Text := ParseToJson(['-r', '10,20,190.5,80,%', 'in.png']);
   AssertHas('rect', '"contentArea": "rect",');

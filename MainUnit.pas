@@ -98,6 +98,8 @@ begin
   WriteLn(Log^, '                   l - libraries used for zlib, JPEG, TIFF and WebP (shared or built in),');
   WriteLn(Log^, '                   w - save work image to <output file name>.work.png: thresholded,');
   WriteLn(Log^, '                       detection area framed red, found content green,');
+  WriteLn(Log^, '                   h - save skew detection debug output (Hough accumulator, the strongest');
+  WriteLn(Log^, '                       lines): <output file name>.hough.png, .lines.png, .debug.json,');
   WriteLn(Log^, '                   j - JSON report to standard output (and nothing else there),');
   WriteLn(Log^, '                   r - JSON report to file <output file name>.json');
   WriteLn(Log^, '    -c specs:      Output file format specs (compression etc.). Several specs');
@@ -158,7 +160,10 @@ var
   Threshold: Integer;
   ContentRect, FoundContentRect: TRect;
   Stats: TCalcSkewAngleStats;
-  HasContent, ForceRotation: Boolean;
+  // Accumulator, scores and lines of the detection for the debug output
+  Details: TSkewDetectionDetails;
+  DetailsPtr: PSkewDetectionDetails;
+  HasContent, ForceRotation, DetectionRan: Boolean;
 
   procedure ConvertOutputImage(NewFormat: TImageFormat; const Detail: string);
   begin
@@ -285,7 +290,13 @@ begin
     end;
   end;
 
-  if HasContent or ForceRotation then
+  DetectionRan := HasContent or ForceRotation;
+  Details := Default(TSkewDetectionDetails);
+  DetailsPtr := nil;
+  if Options.SaveDebugOutput then
+    DetailsPtr := @Details;
+
+  if DetectionRan then
   begin
     // Main step - calculate image rotation SkewAngle
     WriteLn(Log^, 'Calculating skew angle',
@@ -294,7 +305,7 @@ begin
     Time := GetTimeMicroseconds;
     SkewAngle := CalcRotationAngle(Options.MaxAngle, Options.AngleStep, Threshold,
       WorkImage.Width, WorkImage.Height, WorkImage.Bits,
-      @ContentRect, @Stats);
+      @ContentRect, @Stats, DetailsPtr);
     WriteTiming(tsSkewDetection);
   end
   else
@@ -322,6 +333,23 @@ begin
 
   if Stats.Outcome <> sdoDetected then
     WriteLn(Log^, 'Skew angle is not reliable: ', SDetectionOutcomeReasons[Stats.Outcome], '.');
+
+  if Options.SaveDebugOutput then
+  begin
+    // Before the work image, it changes WorkImage
+    if DetectionRan then
+    begin
+      Time := GetTimeMicroseconds;
+      SaveDebugOutput(Details, WorkImage, HasContent, FoundContentRect, Options.HoughImageFileName,
+        Options.LinesImageFileName, Options.DebugJsonFileName, Report.DebugFiles);
+      WriteTiming(tsDebugOutput);
+    end
+    else
+      WriteLn(Log^, 'Skew detection did not run, no debug output saved.');
+    // Accumulator can be large, memory is better used for the rotation
+    Details.Accumulator := nil;
+    Details.AngleScores := nil;
+  end;
 
   if Options.SaveWorkImage then
   begin

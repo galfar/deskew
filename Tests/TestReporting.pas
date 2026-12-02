@@ -28,6 +28,9 @@ type
     procedure TestOutcomeNames;
     procedure TestFormatNiceNumber;
     procedure TestSupportedFileFormats;
+    procedure TestDebugFiles;
+    procedure TestHoughImageLayout;
+    procedure TestHoughImageAngleToX;
   end;
 
 implementation
@@ -236,6 +239,99 @@ begin
   AssertFalse('PAM', Has(InFormats, 'PAM') or Has(OutFormats, 'PAM'));
   AssertFalse('PFM', Has(InFormats, 'PFM') or Has(OutFormats, 'PFM'));
   AssertEquals('upper case', UpperCase(InFormats), InFormats);
+end;
+
+procedure TTestReporting.TestDebugFiles;
+var
+  Json: string;
+begin
+  AssertTrue('parse', FOptions.Parse(['in.png']));
+  FReport.ParamsValid := True;
+  Json := Build;
+  AssertHas('none', '"debugFiles": []', Json);
+  AssertHas('timing', '"debugOutput": null', Json);
+
+  SetLength(FReport.DebugFiles, 2);
+  FReport.DebugFiles[0] := 'in.hough.png';
+  FReport.DebugFiles[1] := 'in.lines.png';
+  FReport.Timings[tsDebugOutput] := 2000;
+  Json := Build;
+  AssertHas('files', '"debugFiles": [' + sLineBreak + '    "in.hough.png",' + sLineBreak +
+    '    "in.lines.png"' + sLineBreak + '  ]', Json);
+  AssertHas('timing', '"debugOutput": 2', Json);
+end;
+
+procedure TTestReporting.TestHoughImageLayout;
+var
+  Details: TSkewDetectionDetails;
+  Layout: THoughImageLayout;
+  AngleIndex: Integer;
+begin
+  Details := Default(TSkewDetectionDetails);
+  Details.AngleStart := -10;
+  Details.AngleStep := 0.1;
+  Details.AngleCount := 201;
+  Details.DistanceCount := 10000;
+  SetLength(Details.Accumulator, Details.AngleCount * Details.DistanceCount);
+
+  // No votes at all
+  Layout := CalcHoughImageLayout(Details);
+  AssertTrue('empty: rows', Layout.Rows = 1);
+  AssertTrue('empty: first', Layout.FirstDistance = 0);
+
+  // Votes only in distances 3000..7999 (in different angles): rows without votes are
+  // left out, the rest shrunk to at most HoughMaxRows rows
+  Details.Accumulator[5 * Details.DistanceCount + 3000] := 1;
+  Details.Accumulator[150 * Details.DistanceCount + 7999] := 2;
+  Details.Accumulator[100 * Details.DistanceCount + 5000] := 7;
+  Layout := CalcHoughImageLayout(Details);
+  AssertTrue('first distance', Layout.FirstDistance = 3000);
+  AssertTrue('distances per row', Layout.DistancesPerRow = 3);
+  AssertTrue('rows', Layout.Rows = 1667);
+  AssertTrue('rows fit', Layout.Rows <= HoughMaxRows);
+  // Few angles are widened
+  AssertTrue('angles per column', Layout.AnglesPerColumn = 1);
+  AssertTrue('columns per angle', Layout.ColumnsPerAngle = 4);
+  AssertTrue('columns', Layout.Columns = 804);
+  AssertTrue('width', Layout.Width = 804);
+  AssertTrue('height', Layout.Height = Layout.AccumulatorTop + Layout.Rows);
+  AssertTrue('plot above', Layout.AccumulatorTop >= Layout.PlotHeight);
+
+  // Many angles share columns
+  Details.AngleCount := 18001;
+  Details.AngleStep := 0.01;
+  Details.DistanceCount := 10;
+  SetLength(Details.Accumulator, 0);
+  SetLength(Details.Accumulator, Details.AngleCount * Details.DistanceCount);
+  for AngleIndex := 0 to Details.AngleCount - 1 do
+    Details.Accumulator[AngleIndex * Details.DistanceCount + 4] := 1;
+  Layout := CalcHoughImageLayout(Details);
+  AssertTrue('many: angles per column', Layout.AnglesPerColumn = 5);
+  AssertTrue('many: columns per angle', Layout.ColumnsPerAngle = 1);
+  AssertTrue('many: columns', Layout.Columns = 3601);
+  AssertTrue('many: width fits', Layout.Width <= HoughMaxWidth);
+  AssertTrue('many: one row', (Layout.Rows = 1) and (Layout.FirstDistance = 4));
+end;
+
+procedure TTestReporting.TestHoughImageAngleToX;
+var
+  Details: TSkewDetectionDetails;
+  Layout: THoughImageLayout;
+begin
+  Details := Default(TSkewDetectionDetails);
+  Details.AngleStart := -10;
+  Details.AngleStep := 0.1;
+  Details.AngleCount := 201;
+  Layout := Default(THoughImageLayout);
+  Layout.AnglesPerColumn := 1;
+  Layout.ColumnsPerAngle := 4;
+  // Middle of the columns of the angle
+  AssertTrue('first', Abs(HoughImageAngleToX(Details, Layout, -10) - 2.0) < 1E-9);
+  AssertTrue('zero', Abs(HoughImageAngleToX(Details, Layout, 0) - 402.0) < 1E-9);
+  AssertTrue('last', Abs(HoughImageAngleToX(Details, Layout, 10) - 802.0) < 1E-9);
+  Layout.AnglesPerColumn := 5;
+  Layout.ColumnsPerAngle := 1;
+  AssertTrue('shared column', Abs(HoughImageAngleToX(Details, Layout, -10) - 0.1) < 1E-9);
 end;
 
 initialization

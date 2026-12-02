@@ -32,6 +32,7 @@ type
     procedure TestFloat;
     procedure TestFloatIgnoresLocale;
     procedure TestEmptyObject;
+    procedure TestArrays;
     procedure TestDocument;
   end;
 
@@ -379,6 +380,52 @@ begin
     Json.EndObject;
     Json.EndObject;
     AssertEquals('empty inner', '{' + sLineBreak + '  "inner": {}' + sLineBreak + '}', Json.GetText);
+  finally
+    Json.Free;
+  end;
+end;
+
+procedure TTestJsonWriter.TestArrays;
+var
+  Json: TJsonWriter;
+begin
+  Json := TJsonWriter.Create;
+  try
+    Json.BeginObject;
+    Json.BeginArray('empty');
+    Json.EndArray;
+    Json.BeginArray('numbers');
+    Json.AddInt('', 1);
+    Json.AddFloat('', 2.5);
+    Json.AddNull('');
+    Json.EndArray;
+    Json.BeginArray('objects');
+    Json.BeginObject;
+    Json.AddString('name', 'a');
+    Json.EndObject;
+    Json.BeginArray;
+    Json.AddBool('', True);
+    Json.EndArray;
+    Json.EndArray;
+    Json.EndObject;
+
+    AssertEquals('arrays',
+      '{' + sLineBreak +
+      '  "empty": [],' + sLineBreak +
+      '  "numbers": [' + sLineBreak +
+      '    1,' + sLineBreak +
+      '    2.5,' + sLineBreak +
+      '    null' + sLineBreak +
+      '  ],' + sLineBreak +
+      '  "objects": [' + sLineBreak +
+      '    {' + sLineBreak +
+      '      "name": "a"' + sLineBreak +
+      '    },' + sLineBreak +
+      '    [' + sLineBreak +
+      '      true' + sLineBreak +
+      '    ]' + sLineBreak +
+      '  ]' + sLineBreak +
+      '}', Json.GetText);
   finally
     Json.Free;
   end;

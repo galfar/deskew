@@ -167,6 +167,9 @@ begin
       AssertEquals(Name + ': detectOnly', Opts.DetectOnly, Pars.Booleans['detectOnly']);
       AssertEquals(Name + ': forceRotation', Opts.ForceRotation, Pars.Booleans['forceRotation']);
       AssertEquals(Name + ': cropToInput', Opts.CropToInput, Pars.Booleans['cropToInput']);
+      AssertEquals(Name + ': saveWorkImage', Opts.SaveWorkImage, Pars.Booleans['saveWorkImage']);
+      // Not offered by the GUI
+      AssertFalse(Name + ': saveDebugOutput', Pars.Booleans['saveDebugOutput']);
 
       // Output written where the GUI expects it
       OutputObj := Root.Objects['output'];

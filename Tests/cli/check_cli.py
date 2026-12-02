@@ -7,6 +7,7 @@ JSON report (-s j) and the files written:
     options and with -r auto) must be the same as in expected-detection.json,
   - decisions of the tool: input copied as is when nothing changes, output
     pixel format, size with and without cropping, detect only mode, work image,
+    debug output (-s h),
     TIFF compression and resolution of the output, which steps are timed,
   - failures (bad parameters, missing or unreadable input, missing DPI...) must
     end with a non-zero exit code and an error in the report.
@@ -297,7 +298,7 @@ def check_detect_only(exe, tmp):
 
 # Steps in timingsMs of the report, in the order they run
 TIMED_STEPS = ['load', 'grayConversion', 'thresholding', 'contentDetection', 'skewDetection',
-               'workImage', 'formatConversion', 'rotation', 'save']
+               'debugOutput', 'workImage', 'formatConversion', 'rotation', 'save']
 
 
 def check_timings(exe, tmp):
@@ -308,6 +309,9 @@ def check_timings(exe, tmp):
          {'load', 'grayConversion', 'thresholding', 'contentDetection', 'skewDetection'}),
         ('2.png', ['-g', 'd', '-t', '128', '-s', 'w'],
          {'load', 'grayConversion', 'contentDetection', 'skewDetection', 'workImage'}),
+        ('2.png', ['-g', 'd', '-s', 'hw'],
+         {'load', 'grayConversion', 'thresholding', 'contentDetection', 'skewDetection', 'debugOutput',
+          'workImage'}),
         ('F1550.jpg', [],
          {'load', 'grayConversion', 'thresholding', 'contentDetection', 'skewDetection', 'rotation', 'save'}),
         # 1-bit input is converted to Gray8 for the rotation, and back with -f b1
@@ -348,6 +352,47 @@ def check_timings(exe, tmp):
         reported = json.loads(p.stdout.decode('ascii'))['timingsMs']['thresholding']
         check(abs(sum(micros) / 1000 - reported) < 0.002,
               '-r auto: thresholding %r ms is not the sum of %r us' % (reported, micros))
+
+
+def check_debug_output(exe, tmp):
+    print('Debug output of the skew detection')
+    folder = os.path.join(tmp, 'debug') + os.sep
+    plain = Run(exe, ['-g', 'd', '-o', folder, image('3.png')])
+    r = Run(exe, ['-g', 'd', '-s', 'h', '-o', folder, image('3.png')])
+    if not (plain.ok() and r.ok()):
+        return
+    check(plain.get('debugFiles') == [], 'debug output: files listed without -s h')
+    # Debug output changes nothing in the detection
+    check(r.get('detection') == plain.get('detection'), 'debug output: detection differs')
+    names = [os.path.join(folder, '3' + ext) for ext in ('.hough.png', '.lines.png', '.debug.json')]
+    files = r.get('debugFiles') or []
+    check([os.path.normcase(f) for f in files] == [os.path.normcase(os.path.abspath(n)) for n in names],
+          'debug output: debugFiles %r' % files)
+    for name in names[:2]:
+        if check(os.path.isfile(name), 'debug output: %s not written' % name):
+            with open(name, 'rb') as f:
+                check(f.read(8) == b'\x89PNG\r\n\x1a\n', 'debug output: %s is not PNG' % name)
+    if check(os.path.isfile(names[2]), 'debug output: %s not written' % names[2]):
+        with open(names[2]) as f:
+            debug = json.load(f)
+        det = r.get('detection') or {}
+        check(len(debug.get('angleScores', [])) == debug.get('angleCount'), 'debug output: angle scores')
+        check(debug.get('angleCount') == 201, 'debug output: angleCount %r' % debug.get('angleCount'))
+        check(abs(debug.get('skewAngle', 99) - det.get('skewAngle', 0)) < 1e-6, 'debug output: skew angle')
+        check(abs(debug.get('peakAngle', 99) - det.get('peakAngle', 0)) < 1e-6, 'debug output: peak angle')
+        lines = debug.get('bestLines', [])
+        check(len(lines) == 20 and sum(1 for l in lines if l['atPeak']) == det.get('linesAtPeak'),
+              'debug output: best lines %d, at peak %d' % (len(lines), sum(1 for l in lines if l['atPeak'])))
+        # Detection leaves out the last row of the image (no row below it)
+        rect, drect = debug.get('detectionRect') or [], det.get('detectionRect') or []
+        check(len(rect) == 4 and rect[:3] == drect[:3] and drect[3] - 1 <= rect[3] <= drect[3],
+              'debug output: detection rect %r, report %r' % (rect, drect))
+
+    # Blank page: no detection, nothing saved
+    r = Run(exe, ['-g', 'd', '-s', 'h', '-o', folder, image('blank.png')])
+    if r.ok():
+        check(r.get('debugFiles') == [], 'debug output: files listed for blank page')
+        check(not os.path.exists(os.path.join(folder, 'blank.hough.png')), 'debug output: blank page saved')
 
 
 def check_tiff_output(exe, tmp):
@@ -456,6 +501,7 @@ def main():
         check_output_size(exe, tmp)
         check_detect_only(exe, tmp)
         check_timings(exe, tmp)
+        check_debug_output(exe, tmp)
         check_tiff_output(exe, tmp)
         check_physical_units(exe, tmp)
         check_failures(exe, tmp)
