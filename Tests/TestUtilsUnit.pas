@@ -21,6 +21,7 @@ type
     procedure TestSizeRectToPixelsWithoutDpi;
     procedure TestPathDelimiterAndDirectory;
     procedure TestEndsWithPathDelimiterPerPlatform;
+    procedure TestEnsureOutputLocation;
     procedure TestImagingLibraries;
   end;
 
@@ -215,6 +216,31 @@ begin
   AssertFalse('dir: does not exist', IsDirectoryName('no-such-dir-here'));
   CurrentDir := ExcludeTrailingPathDelimiter(GetCurrentDir);
   AssertTrue('dir: existing', IsDirectoryName(CurrentDir));
+end;
+
+procedure TTestUtils.TestEnsureOutputLocation;
+var
+  Root, Dir: string;
+begin
+  // GetTempDir is FPC only, tests run in Bin/ anyway
+  Root := IncludeTrailingPathDelimiter(GetCurrentDir) + 'deskew-test-' + IntToStr(GetTimeMicroseconds);
+  Dir := Root + PathDelim + 'a' + PathDelim + 'b';
+  try
+    // All the missing directories are made, the file itself is not
+    EnsureOutputLocation(Dir + PathDelim + 'out.png');
+    AssertTrue('nested dirs', DirectoryExists(Dir));
+    AssertFalse('no file', FileExists(Dir + PathDelim + 'out.png'));
+    // Existing directories are fine, slash works as delimiter too
+    EnsureOutputLocation(Root + '/a/b/out.png');
+    AssertTrue('existing', DirectoryExists(Dir));
+    // Bare file name goes to the current directory, nothing to make
+    EnsureOutputLocation('out.png');
+  finally
+    RemoveDir(Dir);
+    RemoveDir(Root + PathDelim + 'a');
+    RemoveDir(Root);
+  end;
+  AssertFalse('cleaned up', DirectoryExists(Root));
 end;
 
 procedure TTestUtils.TestEndsWithPathDelimiterPerPlatform;

@@ -9,12 +9,14 @@ uses
   ImageUtils in '..\ImageUtils.pas',
   CmdLineOptions in '..\CmdLineOptions.pas',
   RotationDetector in '..\RotationDetector.pas',
+  Reporting in '..\Reporting.pas',
   MainUnit in '..\MainUnit.pas',
   TextTestRunner,
   GUITestRunner,
   DeskewTestUtils in 'DeskewTestUtils.pas',
   TestCmdLineArgs in 'TestCmdLineArgs.pas',
   TestImageUtils in 'TestImageUtils.pas',
+  TestReporting in 'TestReporting.pas',
   TestSkewDetection in 'TestSkewDetection.pas',
   TestUtilsUnit in 'TestUtilsUnit.pas';
 

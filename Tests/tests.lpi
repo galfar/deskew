@@ -51,6 +51,10 @@
         <IsPartOfProject Value="True"/>
       </Unit>
       <Unit>
+        <Filename Value="..\Reporting.pas"/>
+        <IsPartOfProject Value="True"/>
+      </Unit>
+      <Unit>
         <Filename Value="..\Utils.pas"/>
         <IsPartOfProject Value="True"/>
       </Unit>
@@ -72,6 +76,10 @@
       </Unit>
       <Unit>
         <Filename Value="TestSkewDetection.pas"/>
+        <IsPartOfProject Value="True"/>
+      </Unit>
+      <Unit>
+        <Filename Value="TestReporting.pas"/>
         <IsPartOfProject Value="True"/>
       </Unit>
     </Units>

@@ -136,10 +136,12 @@
         <DCCReference Include="..\ImageUtils.pas"/>
         <DCCReference Include="..\CmdLineOptions.pas"/>
         <DCCReference Include="..\RotationDetector.pas"/>
+        <DCCReference Include="..\Reporting.pas"/>
         <DCCReference Include="..\MainUnit.pas"/>
         <DCCReference Include="DeskewTestUtils.pas"/>
         <DCCReference Include="TestCmdLineArgs.pas"/>
         <DCCReference Include="TestImageUtils.pas"/>
+        <DCCReference Include="TestReporting.pas"/>
         <DCCReference Include="TestSkewDetection.pas"/>
         <DCCReference Include="TestUtilsUnit.pas"/>
         <BuildConfiguration Include="Base">

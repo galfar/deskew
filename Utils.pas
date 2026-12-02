@@ -58,6 +58,8 @@ function EndsWithPathDelimiter(const Path: string): Boolean;
 { True when the path names a directory: it ends with a path delimiter
   (does not have to exist then) or it is an existing directory.}
 function IsDirectoryName(const Path: string): Boolean;
+{ Creates the directories of the file name if they do not exist yet.}
+procedure EnsureOutputLocation(const FileName: string);
 
 type
   { Simple writer of JSON documents for the machine readable reports.
@@ -233,6 +235,16 @@ end;
 function IsDirectoryName(const Path: string): Boolean;
 begin
   Result := EndsWithPathDelimiter(Path) or ((Path <> '') and DirectoryExists(Path));
+end;
+
+procedure EnsureOutputLocation(const FileName: string);
+var
+  Dir, Path: string;
+begin
+  Path := ExpandFileName(FileName);
+  Dir := GetFileDir(Path);
+  if Dir <> '' then
+    ForceDirectories(Dir);
 end;
 
 const

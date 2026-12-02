@@ -172,6 +172,7 @@
         <DCCReference Include="CmdLineOptions.pas"/>
         <DCCReference Include="ImageUtils.pas"/>
         <DCCReference Include="Utils.pas"/>
+        <DCCReference Include="Reporting.pas"/>
         <DCCReference Include="MainUnit.pas"/>
         <DCCReference Include="Imaging\Imaging.pas"/>
         <DCCReference Include="Imaging\ImagingClasses.pas"/>

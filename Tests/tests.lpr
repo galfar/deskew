@@ -7,6 +7,7 @@ uses
   DeskewTestUtils,
   TestCmdLineArgs,
   TestImageUtils,
+  TestReporting,
   TestSkewDetection,
   TestUtilsUnit;
 
